@@ -12,6 +12,18 @@ Class {
 }
 
 {
+	#category : #helpers,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> press: aLabel [
+	(openCodePanel buttonBar buttons detect: [:each | each label = aLabel])
+		handleInput: (SRInputEventButton new
+			button: #trigger;
+			pressed: true;
+			yourself).
+]
+
+{
 	#category : #running,
 	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:51'
 }
@@ -68,12 +80,68 @@ SROpenCodeTest >> testAligningTurnsTheWholeAppSoThePanelFacesTheCamera [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:46'
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testButtonBarFollowsPanelTranslation [
+	| originalPosition |
+	openCodePanel positionButtonBar.
+	originalPosition := openCodePanel buttonBar localPosition.
+	openCodePanel panel localPosition: 10cm @ 20cm @ 0.
+	openCodePanel step: 0.
+	self assert: (openCodePanel buttonBar localPosition - originalPosition - (10cm @ 20cm @ 0)) length < 0.00001.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testButtonBarHasVoiceAndMuteButtons [
+	self assert: (openCodePanel buttonBar buttons collect: [:each | each label]) asArray equals: #('Voice mode' 'Mute mic').
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testButtonBarSitsAboveTheTerminalAtItsLeftEdge [
+	| bar halfWidth halfHeight |
+	openCodePanel panel morph extent: 1000 @ 700.
+	openCodePanel panel followMorphExtent.
+	openCodePanel step: 0.
+	bar := openCodePanel buttonBar.
+	halfWidth := openCodePanel panel morph width / openCodePanel panel pixelsPerMeter / 2.
+	halfHeight := openCodePanel panel morph height / openCodePanel panel pixelsPerMeter / 2.
+	self assert: bar localPosition y - (bar slabHeight / 2) > halfHeight.
+	self assert: (bar localPosition x - (bar slabWidth / 2) + halfWidth) abs < 0.00001.
+	self assert: bar localPosition z equals: 0.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testButtonsGrabTheContainer [
+	openCodePanel buttonBar buttons do: [:each |
+		self assert: each grabTarget identical: openCodePanel].
+	self assert: openCodePanel buttonBar grabTarget identical: openCodePanel.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:59'
+}
+SROpenCodeTest >> testEachTerminalHasItsOwnIdAndItsListKnowsIt [
+	self deny: openCodePanel terminalId equals: SROpenCode new terminalId.
+	self assert: openCodePanel sessionList terminalId equals: openCodePanel terminalId.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:59'
 }
 SROpenCodeTest >> testEmptyDirectoryKeepsTheShellWorkingDirectory [
-
-	#('Win32' 'unix') do: [:platformName |
-		self assert: (SROpenCode launchCommandForDirectory: '' platform: platformName) equals: 'opencode'].
+	self assert: (SROpenCode launchCommandForDirectory: '' terminal: 'T1' platform: 'Win32') equals: '$env:SQUEAKXR_TERMINAL = ''T1''; opencode'.
+	self assert: (SROpenCode launchCommandForDirectory: '' terminal: 'T1' platform: 'unix') equals: 'SQUEAKXR_TERMINAL=T1 opencode'.
 ]
 
 {
@@ -119,13 +187,40 @@ SROpenCodeTest >> testNearCameraHeightTheWholeAppFacesTheCameraAxis [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 15:00'
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
 }
 SROpenCodeTest >> testOnlyTheTerminalPanelIsTurnedAround [
-
-	openCodePanel positionVoiceMenu.
+	openCodePanel positionButtonBar.
 	self assert: (openCodePanel panel forward dot: openCodePanel forward) < -0.999.
-	self assert: (openCodePanel voiceMenu forward dot: openCodePanel forward) > 0.999.
+	self assert: (openCodePanel buttonBar forward dot: openCodePanel forward) > 0.999.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testPressingAButtonKeepsTheBar [
+	self press: 'Voice mode'.
+	self assert: openCodePanel buttonBar parent identical: openCodePanel.
+	self assert: openCodePanel buttonBar buttons size equals: 2.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testPressingMuteWritesControlY [
+	self press: 'Mute mic'.
+	self assert: openCodePanel panel morph lastInput asByteArray equals: #[25].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+}
+SROpenCodeTest >> testPressingVoiceModeWritesControlXThenV [
+	self press: 'Voice mode'.
+	self assert: openCodePanel panel morph lastInput asByteArray equals: #[24 118].
 ]
 
 {
@@ -136,6 +231,30 @@ SROpenCodeTest >> testResizeHandlesKeepTheirOwnGrabTargets [
 
 	openCodePanel panel resizers do: [:each |
 		self assert: each grabTarget identical: each].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:44'
+}
+SROpenCodeTest >> testSessionListGrabsTheContainer [
+	self assert: openCodePanel sessionList grabTarget identical: openCodePanel.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:44'
+}
+SROpenCodeTest >> testSessionListSitsRightOfTheTerminalAtItsTop [
+	| list halfWidth halfHeight |
+	openCodePanel panel morph extent: 1000 @ 700.
+	openCodePanel panel followMorphExtent.
+	openCodePanel step: 0.
+	list := openCodePanel sessionList.
+	halfWidth := openCodePanel panel morph width / openCodePanel panel pixelsPerMeter / 2.
+	halfHeight := openCodePanel panel morph height / openCodePanel panel pixelsPerMeter / 2.
+	self assert: list localPosition x - (list slabWidth / 2) > halfWidth.
+	self assert: (list localPosition y + (list slabHeight / 2) - halfHeight) abs < 0.00001.
 ]
 
 {
@@ -151,84 +270,24 @@ SROpenCodeTest >> testTerminalSurfaceGrabsTheContainer [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:46'
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:59'
 }
 SROpenCodeTest >> testUnixStartingDirectoryIsQuotedLiterally [
-
-	self assert: (SROpenCode launchCommandForDirectory: '/home/O''Brien/My Project' platform: 'unix')
-		equals: 'cd -- ''/home/O''"''"''Brien/My Project'' && opencode'.
+	self assert: (SROpenCode launchCommandForDirectory: '/home/O''Brien/My Project' terminal: 'T1' platform: 'unix')
+		equals: 'cd -- ''/home/O''"''"''Brien/My Project'' && SQUEAKXR_TERMINAL=T1 opencode'.
 ]
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:52'
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:44'
 }
 SROpenCodeTest >> testUsesComposition [
-
 	self assert: SROpenCode superclass equals: SRObject.
 	self assert: openCodePanel panel class equals: SRMorphPanel.
 	self assert: (openCodePanel children includes: openCodePanel panel).
-	self assert: (openCodePanel children includes: openCodePanel voiceMenu).
+	self assert: (openCodePanel children includes: openCodePanel buttonBar).
+	self assert: (openCodePanel children includes: openCodePanel sessionList).
 	self assert: openCodePanel panel grabTarget identical: openCodePanel.
-]
-
-{
-	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:52'
-}
-SROpenCodeTest >> testVoiceMenuFollowsPanelTranslation [
-
-	| originalPosition |
-	openCodePanel positionVoiceMenu.
-	originalPosition := openCodePanel voiceMenu localPosition.
-	openCodePanel panel localPosition: 10cm @ 20cm @ 0.
-	openCodePanel step: 0.
-	self assert: (openCodePanel voiceMenu localPosition - originalPosition - (10cm @ 20cm @ 0)) length < 0.00001.
-]
-
-{
-	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:51'
-}
-SROpenCodeTest >> testVoiceMenuFollowsTheLowerRightCorner [
-
-	| menuPosition halfWidth halfHeight |
-	openCodePanel panel morph extent: 1000 @ 700.
-	openCodePanel panel followMorphExtent.
-	openCodePanel step: 0.
-	menuPosition := openCodePanel voiceMenu localPosition.
-	halfWidth := openCodePanel panel morph width / openCodePanel panel pixelsPerMeter / 2.
-	halfHeight := openCodePanel panel morph height / openCodePanel panel pixelsPerMeter / 2.
-	self assert: (menuPosition x - (openCodePanel voiceMenu slabWidth / 2) > halfWidth).
-	self assert: (menuPosition y - (openCodePanel voiceMenu slabHeight / 2) + halfHeight) abs < 0.00001.
-]
-
-{
-	#category : #tests,
-	#'squeak_changestamp' : 'leo-MCPServer 11/18/2026 14:15'
-}
-SROpenCodeTest >> testVoiceMenuHasToggleAndMuteActions [
-
-	| rows |
-	rows := openCodePanel voiceMenu children select: [:each | each isMenuItem].
-	self assert: rows size equals: 2.
-	self assert: (rows collect: [:each | each label]) asArray equals: #('Toggle voice mode' 'Mute / unmute mic').
-	self assert: (rows allSatisfy: [:each | each keepsMenuOpen]).
-	rows first action value.
-	self assert: openCodePanel panel morph lastInput asByteArray equals: #[24 118].
-	rows second action value.
-	self assert: openCodePanel panel morph lastInput asByteArray equals: #[25].
-]
-
-{
-	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 15:10'
-}
-SROpenCodeTest >> testVoiceMenuRowsGrabTheContainer [
-
-	| row |
-	row := openCodePanel voiceMenu children detect: [:each | each isMenuItem].
-	self assert: row grabTarget identical: openCodePanel.
 ]
 
 {
@@ -243,10 +302,9 @@ SROpenCodeTest >> testVoiceToggleWritesControlXThenV [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:46'
+	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:59'
 }
 SROpenCodeTest >> testWindowsStartingDirectoryIsQuotedLiterally [
-
-	self assert: (SROpenCode launchCommandForDirectory: 'C:\Users\O''Brien\My Project' platform: 'Win32')
-		equals: 'Set-Location -LiteralPath ''C:\Users\O''''Brien\My Project'' -ErrorAction Stop; if ($?) { opencode }'.
+	self assert: (SROpenCode launchCommandForDirectory: 'C:\Users\O''Brien\My Project' terminal: 'T1' platform: 'Win32')
+		equals: '$env:SQUEAKXR_TERMINAL = ''T1''; Set-Location -LiteralPath ''C:\Users\O''''Brien\My Project'' -ErrorAction Stop; if ($?) { opencode }'.
 ]
