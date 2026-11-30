@@ -93,10 +93,10 @@ SROpenCodeTest >> testButtonBarFollowsPanelTranslation [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
 }
 SROpenCodeTest >> testButtonBarHasVoiceAndMuteButtons [
-	self assert: (openCodePanel buttonBar buttons collect: [:each | each label]) asArray equals: #('Voice mode' 'Mute mic').
+	self assert: (openCodePanel buttonBar buttons collect: [:each | each label]) asArray equals: #('Voice mode' 'Mute mic' 'Quit').
 ]
 
 {
@@ -197,12 +197,12 @@ SROpenCodeTest >> testOnlyTheTerminalPanelIsTurnedAround [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:47'
 }
 SROpenCodeTest >> testPressingAButtonKeepsTheBar [
 	self press: 'Voice mode'.
 	self assert: openCodePanel buttonBar parent identical: openCodePanel.
-	self assert: openCodePanel buttonBar buttons size equals: 2.
+	self assert: openCodePanel buttonBar buttons size equals: 3.
 ]
 
 {
@@ -221,6 +221,20 @@ SROpenCodeTest >> testPressingMuteWritesControlY [
 SROpenCodeTest >> testPressingVoiceModeWritesControlXThenV [
 	self press: 'Voice mode'.
 	self assert: openCodePanel panel morph lastInput asByteArray equals: #[24 118].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+}
+SROpenCodeTest >> testQuitClosesTheTerminalAndRemovesTheApp [
+
+	| container |
+	container := SRObject new.
+	container addChild: openCodePanel.
+	self press: 'Quit'.
+	self assert: openCodePanel panel morph isClosed.
+	self deny: (container children includes: openCodePanel).
 ]
 
 {

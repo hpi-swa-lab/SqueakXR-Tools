@@ -5,11 +5,21 @@ Class {
 	#name : #SROpenCodeTestTerminalMorph,
 	#superclass : #Morph,
 	#instVars : [
-		'lastInput'
+		'lastInput',
+		'closed'
 	],
 	#category : #'SqueakXRTools-Tests-OpenCode',
 	#'squeak_changestamp' : '<historical>'
 }
+
+{
+	#category : #'as yet unclassified',
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+}
+SROpenCodeTestTerminalMorph >> isClosed [
+
+	^ closed == true
+]
 
 {
 	#category : #accessing,
@@ -18,6 +28,15 @@ Class {
 SROpenCodeTestTerminalMorph >> lastInput [
 
 	^ lastInput
+]
+
+{
+	#category : #'as yet unclassified',
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+}
+SROpenCodeTestTerminalMorph >> windowIsClosing [
+
+	closed := true.
 ]
 
 {

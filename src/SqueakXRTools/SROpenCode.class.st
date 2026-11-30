@@ -140,13 +140,14 @@ SROpenCode >> mountTerminal [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
 }
 SROpenCode >> newButtonBar [
 	^ SRButtonBar new
 		grabTarget: self;
 		addButton: 'Voice mode' action: [self toggleVoiceMode];
 		addButton: 'Mute mic' action: [self toggleMicrophoneMute];
+		addButton: 'Quit' action: [self quit];
 		yourself
 ]
 
@@ -216,6 +217,16 @@ SROpenCode >> positionSessionList [
 	halfHeight := panel morph height / panel pixelsPerMeter / 2.
 	sessionList localPosition: panel localPosition
 		+ ((halfWidth + 1cm + (sessionList slabWidth / 2)) @ (halfHeight - (sessionList slabHeight / 2)) @ 0).
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+}
+SROpenCode >> quit [
+
+	panel morph ifNotNil: [:terminal | terminal windowIsClosing].
+	self remove.
 ]
 
 {
