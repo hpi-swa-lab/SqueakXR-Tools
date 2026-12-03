@@ -93,10 +93,10 @@ SROpenCodeTest >> testButtonBarFollowsPanelTranslation [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
 }
 SROpenCodeTest >> testButtonBarHasVoiceAndMuteButtons [
-	self assert: (openCodePanel buttonBar buttons collect: [:each | each label]) asArray equals: #('Voice mode' 'Mute mic' 'Quit').
+	self assert: (openCodePanel buttonBar buttons collect: [:each | each label]) asArray equals: #('Voice mode' 'Mute mic' 'Code locations' 'Code map' 'Quit').
 ]
 
 {
@@ -124,6 +124,16 @@ SROpenCodeTest >> testButtonsGrabTheContainer [
 	openCodePanel buttonBar buttons do: [:each |
 		self assert: each grabTarget identical: openCodePanel].
 	self assert: openCodePanel buttonBar grabTarget identical: openCodePanel.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+}
+SROpenCodeTest >> testCodeViewsAreClosedByDefault [
+	self assert: openCodePanel codeLocationsPanel isNil.
+	self assert: openCodePanel codeMapPanel isNil.
+	self assert: openCodePanel codeLocationsFeed isNil.
 ]
 
 {
@@ -197,12 +207,12 @@ SROpenCodeTest >> testOnlyTheTerminalPanelIsTurnedAround [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
 }
 SROpenCodeTest >> testPressingAButtonKeepsTheBar [
 	self press: 'Voice mode'.
 	self assert: openCodePanel buttonBar parent identical: openCodePanel.
-	self assert: openCodePanel buttonBar buttons size equals: 3.
+	self assert: openCodePanel buttonBar buttons size equals: 5.
 ]
 
 {
@@ -269,6 +279,18 @@ SROpenCodeTest >> testSessionListSitsRightOfTheTerminalAtItsTop [
 	halfHeight := openCodePanel panel morph height / openCodePanel panel pixelsPerMeter / 2.
 	self assert: list localPosition x - (list slabWidth / 2) > halfWidth.
 	self assert: (list localPosition y + (list slabHeight / 2) - halfHeight) abs < 0.00001.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:18'
+}
+SROpenCodeTest >> testTerminalActivatesCodeReferences [
+	| terminal |
+	terminal := openCodePanel newTerminalMorph.
+	[self assert: terminal activatesCodeReferences.
+	self assert: (terminal valueOfProperty: #codeReferenceHover) notNil]
+		ensure: [terminal delete].
 ]
 
 {

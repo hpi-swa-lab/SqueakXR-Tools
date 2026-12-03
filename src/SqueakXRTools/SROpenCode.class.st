@@ -91,6 +91,58 @@ SROpenCode >> buttonBar [
 ]
 
 {
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+}
+SROpenCode >> codeLocationsFeed [
+	"Shared by the list and the map; nil while neither is open, so nothing polls."
+	self codeLocationsPanel ifNotNil: [:list | ^ list morph model].
+	^ self codeMapPanel ifNotNil: [:map | (map morph valueOfProperty: #openCodeLocationsMap) feed]
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:29'
+}
+SROpenCode >> codeLocationsPanel [
+	"Found by model: SRMorphPanel names itself after the window label."
+	^ self children
+		detect: [:each | (each isKindOf: SRMorphPanel) and: [each morph notNil and: [each morph model isKindOf: SROpenCodeLocations]]]
+		ifNone: [nil]
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+}
+SROpenCode >> codeMapPanel [
+	"The map is a top-level panel of the world, so it is grabbed and placed on its own; it is found by the terminal its feed reads."
+	self world ifNil: [^ nil].
+	^ self world children
+		detect: [:each | (each isKindOf: SRMorphPanel) and: [each morph notNil and: [
+			(each morph valueOfProperty: #openCodeLocationsMap)
+				ifNil: [false]
+				ifNotNil: [:map | map feed terminalId = terminalId]]]]
+		ifNone: [nil]
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:15'
+}
+SROpenCode >> codeReferenceHoverBox [
+	^ panel plane children
+		detect: [:each | each name = 'code-reference-hover']
+		ifNone: [panel plane addChild: (SRCube new
+			name: 'code-reference-hover';
+			color: (Color r: 0.5 g: 0.85 b: 0.56 alpha: 0.3);
+			drawWires: false;
+			ignoreCollision: true;
+			visible: false;
+			yourself)]
+]
+
+{
 	#category : #initialization,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:58'
 }
@@ -140,14 +192,26 @@ SROpenCode >> mountTerminal [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
 }
 SROpenCode >> newButtonBar [
 	^ SRButtonBar new
 		grabTarget: self;
 		addButton: 'Voice mode' action: [self toggleVoiceMode];
 		addButton: 'Mute mic' action: [self toggleMicrophoneMute];
+		addButton: 'Code locations' action: [self toggleCodeLocations];
+		addButton: 'Code map' action: [self toggleCodeMap];
 		addButton: 'Quit' action: [self quit];
+		yourself
+]
+
+{
+	#category : #initialization,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:18'
+}
+SROpenCode >> newTerminalMorph [
+	^ SWATermMorph new
+		activatesCodeReferences: true;
 		yourself
 ]
 
@@ -179,6 +243,48 @@ SROpenCode >> onWorldChanged: oldWorld [
 
 	super onWorldChanged: oldWorld.
 	self mountTerminal.
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+}
+SROpenCode >> openCodeLocations [
+	"A ToolBuilder window in an SRMorphPanel, so clicks take the usual panel path and never reach the TUI."
+	| window feed |
+	self codeLocationsPanel ifNotNil: [:existing | ^ existing].
+	feed := self codeLocationsFeed ifNil: [SROpenCodeLocations terminalId: terminalId].
+	^ SRMorphPanel withoutAddingToWorldDo: [
+		window := ToolBuilder open: feed.
+		window extent: 600 @ 900.
+		self addChild: (SRMorphPanel new
+			morph: window;
+			localRotation: panel localRotation;
+			yourself)]
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+}
+SROpenCode >> openCodeMap [
+	"Placed once beside the terminal, then left where the user puts it."
+	| map mapPanel x width height |
+	self codeMapPanel ifNotNil: [:existing | ^ existing].
+	(self world isNil or: [panel isNil or: [panel morph isNil]]) ifTrue: [^ nil].
+	map := SRMorphPanel withoutAddingToWorldDo: [
+		SROpenCodeLocationsMap openOn: (self codeLocationsFeed ifNil: [SROpenCodeLocations terminalId: terminalId])].
+	mapPanel := SRMorphPanel new morph: map window; yourself.
+	width := map window width / mapPanel pixelsPerMeter.
+	height := map window height / mapPanel pixelsPerMeter.
+	x := panel morph width / panel pixelsPerMeter / 2 + 1cm.
+	self codeLocationsPanel ifNotNil: [:list | x := x + (list morph width / list pixelsPerMeter) + 1cm].
+	self world addChild: mapPanel.
+	mapPanel
+		globalRotation: self globalRotation * panel localRotation;
+		globalTranslation: (self globalTransform localPointToGlobal: panel localPosition
+			+ ((x + (width / 2)) negated @ (panel morph height / panel pixelsPerMeter / 2 - (height / 2)) @ 0)).
+	^ mapPanel
 ]
 
 {
@@ -230,6 +336,16 @@ SROpenCode >> quit [
 ]
 
 {
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:44'
+}
+SROpenCode >> removeClosedSidePanels [
+	"SRPasteUpMorph>>removedMorph: only removes panels that are children of the world, so a closed window leaves its empty panel here."
+	(self children select: [:each | each isMorphPanel and: [each ~~ panel and: [each morph isNil]]])
+		do: [:each | each remove].
+]
+
+{
 	#category : #accessing,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:43'
 }
@@ -239,10 +355,10 @@ SROpenCode >> sessionList [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:58'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:18'
 }
 SROpenCode >> startOpenCode [
-	panel morph: SWATermMorph new.
+	panel morph: self newTerminalMorph.
 	self mountTerminal.
 	panel morph startShell.
 	self launchOpenCode.
@@ -251,12 +367,14 @@ SROpenCode >> startOpenCode [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:43'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:28'
 }
 SROpenCode >> step: deltaTime [
 	super step: deltaTime.
 	self positionButtonBar.
 	self positionSessionList.
+	self updateCodeReferenceHover.
+	self updateCodeLocations: deltaTime.
 ]
 
 {
@@ -265,6 +383,29 @@ SROpenCode >> step: deltaTime [
 }
 SROpenCode >> terminalId [
 	^ terminalId
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+}
+SROpenCode >> toggleCodeLocations [
+	"Button actions run in the world process; windows are built in the UI process."
+	Project current addDeferredUIMessage: [
+		self codeLocationsPanel
+			ifNil: [self openCodeLocations]
+			ifNotNil: [:list | list morph delete]]
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+}
+SROpenCode >> toggleCodeMap [
+	Project current addDeferredUIMessage: [
+		self codeMapPanel
+			ifNil: [self openCodeMap]
+			ifNotNil: [:map | map morph delete]]
 ]
 
 {
@@ -287,6 +428,47 @@ SROpenCode >> toggleVoiceMode [
 	panel ifNil: [^ self].
 	panel morph ifNil: [^ self].
 	panel morph writeInput: (String with: (Character value: 24) with: $v).
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+}
+SROpenCode >> updateCodeLocations: deltaTime [
+	"Keeps the list left of the text; the map is a free-standing panel and is not moved."
+	(panel isNil or: [panel morph isNil]) ifTrue: [^ self].
+	self removeClosedSidePanels.
+	self codeLocationsPanel ifNotNil: [:list |
+		list morph ifNotNil: [:window | | width height |
+			width := window width / list pixelsPerMeter.
+			height := window height / list pixelsPerMeter.
+			list localPosition: panel localPosition
+				+ ((panel morph width / panel pixelsPerMeter / 2 + 1cm + (width / 2)) negated
+					@ (panel morph height / panel pixelsPerMeter / 2 - (height / 2))
+					@ 0)]].
+	self codeLocationsFeed ifNotNil: [:feed | feed stepBy: deltaTime].
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:15'
+}
+SROpenCode >> updateCodeReferenceHover [
+	"The box is a child of the plane, in its unit square, so panel moves and resizes carry it along."
+	| morph span box cell |
+	panel ifNil: [^ self].
+	morph := panel morph.
+	(morph respondsTo: #codeReferenceSpanAt:) ifFalse: [^ self].
+	span := morph codeReferenceSpanAt: panel hoverPoint.
+	box := self codeReferenceHoverBox.
+	span ifNil: [^ box visible: false].
+	cell := morph cellExtent.
+	box
+		localPosition: (span second - 1 + span third * cell x / 2 / morph width - 0.5)
+			@ 0
+			@ (span first + 0.5 * cell y / morph height - 0.5);
+		scale: (span third - span second + 1 * cell x / morph width) @ 3mm @ (cell y / morph height);
+		visible: true.
 ]
 
 {
