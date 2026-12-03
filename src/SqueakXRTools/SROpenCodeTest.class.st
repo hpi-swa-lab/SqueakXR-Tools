@@ -283,13 +283,14 @@ SROpenCodeTest >> testSessionListSitsRightOfTheTerminalAtItsTop [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:18'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
 }
 SROpenCodeTest >> testTerminalActivatesCodeReferences [
 	| terminal |
 	terminal := openCodePanel newTerminalMorph.
 	[self assert: terminal activatesCodeReferences.
-	self assert: (terminal valueOfProperty: #codeReferenceHover) notNil]
+	self assert: (terminal valueOfProperty: #codeReferenceHover) notNil.
+	self assert: (terminal valueOfProperty: #codeReferenceHandler) notNil]
 		ensure: [terminal delete].
 ]
 

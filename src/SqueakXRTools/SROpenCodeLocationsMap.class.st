@@ -167,6 +167,34 @@ SROpenCodeLocationsMap >> refresh [
 ]
 
 {
+	#category : #selecting,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
+}
+SROpenCodeLocationsMap >> reveal: aKey [
+	self pane runSearch: ''.
+	self pane revealMarkKey: aKey.
+	^ true
+]
+
+{
+	#category : #selecting,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
+}
+SROpenCodeLocationsMap >> select: aCodeReference [
+	"Select it in the map as a click on its tile would. Answers false when the map does not show it."
+	| view keys |
+	view := self view ifNil: [^ false].
+	aCodeReference kind == #selector ifTrue: [
+		keys := view keyIndex keys select: [:each | each endsWith: '>>', aCodeReference selector].
+		keys isEmpty ifTrue: [^ false].
+		keys size = 1 ifTrue: [^ self reveal: keys anyOne].
+		self pane runSearch: aCodeReference selector asString.
+		^ true].
+	(view keyIndex includesKey: aCodeReference crossRefKey) ifFalse: [^ false].
+	^ self reveal: aCodeReference crossRefKey
+]
+
+{
 	#category : #'initialize-release',
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:52'
 }

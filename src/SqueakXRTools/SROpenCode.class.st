@@ -207,11 +207,12 @@ SROpenCode >> newButtonBar [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:18'
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
 }
 SROpenCode >> newTerminalMorph [
 	^ SWATermMorph new
 		activatesCodeReferences: true;
+		codeReferenceHandler: [:reference | self openCodeReference: reference];
 		yourself
 ]
 
@@ -285,6 +286,18 @@ SROpenCode >> openCodeMap [
 		globalTranslation: (self globalTransform localPointToGlobal: panel localPosition
 			+ ((x + (width / 2)) negated @ (panel morph height / panel pixelsPerMeter / 2 - (height / 2)) @ 0)).
 	^ mapPanel
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:47'
+}
+SROpenCode >> openCodeReference: aCodeReference [
+	"With the code map open, a click in the terminal selects there instead of opening a browser. Files are looked for in the session's directory."
+	aCodeReference kind == #file ifTrue: [^ aCodeReference browseFileIn: self workingDirectory].
+	(self codeMapPanel ifNotNil: [:map | (map morph valueOfProperty: #openCodeLocationsMap) select: aCodeReference]) == true
+		ifTrue: [^ self].
+	aCodeReference browse.
 ]
 
 {
@@ -478,4 +491,17 @@ SROpenCode >> updateCodeReferenceHover [
 SROpenCode >> wantsGrab [
 
 	^ true
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:47'
+}
+SROpenCode >> workingDirectory [
+	"The directory of the session the TUI shows, as its plugin reports it."
+	^ ((OpenCodeService terminalState: terminalId) ifNotNil: [:state | state at: 'directory' ifAbsent: [nil]])
+		ifNil: [FileDirectory default]
+		ifNotNil: [:path | (FileDirectory default directoryExists: path)
+			ifTrue: [FileDirectory on: path]
+			ifFalse: [FileDirectory default]]
 ]
