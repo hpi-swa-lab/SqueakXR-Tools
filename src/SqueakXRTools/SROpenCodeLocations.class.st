@@ -78,22 +78,23 @@ SROpenCodeLocations class >> addEvaluate: anExpression namespace: aNamespace at:
 
 {
 	#category : #parsing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:27'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
 }
 SROpenCodeLocations class >> addTool: aPart at: aTime to: locations [
-	"Code Mode keeps the MCP calls an execute made in state.metadata.toolCalls."
-	| name state input |
+	"Code Mode keeps the MCP calls an execute made in state.metadata.toolCalls. A tool part knows when it ran; the message only when it started."
+	| name state input time |
 	name := aPart at: 'name' ifAbsent: [''].
 	state := aPart at: 'state' ifAbsent: [Dictionary new].
 	input := state at: 'input' ifAbsent: [Dictionary new].
 	input isDictionary ifFalse: [input := Dictionary new].
+	time := ((aPart at: 'time' ifAbsent: [nil]) ifNotNil: [:times | times isDictionary ifTrue: [times at: 'ran' ifAbsent: [nil]]]) ifNil: [aTime].
 	((state at: 'metadata' ifAbsent: [nil]) ifNotNil: [:metadata | metadata isDictionary ifTrue: [metadata at: 'toolCalls' ifAbsent: [nil]]])
 		ifNotNil: [:calls | calls do: [:call | call isDictionary ifTrue: [
-			self addCall: (call at: 'tool' ifAbsent: ['']) input: (call at: 'input' ifAbsent: [nil]) at: aTime to: locations]]].
+			self addCall: (call at: 'tool' ifAbsent: ['']) input: (call at: 'input' ifAbsent: [nil]) at: time to: locations]]].
 	(#('read' 'edit' 'write') includes: name) ifTrue: [
 		(input at: 'path' ifAbsent: [input at: 'filePath' ifAbsent: [nil]]) ifNotNil: [:path |
-			self note: path kind: #file changed: name ~= 'read' namespace: nil at: aTime to: locations]].
-	self addCall: name input: input at: aTime to: locations.
+			self note: path kind: #file changed: name ~= 'read' namespace: nil at: time to: locations]].
+	self addCall: name input: input at: time to: locations.
 ]
 
 {

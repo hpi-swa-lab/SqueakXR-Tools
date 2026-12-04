@@ -40,21 +40,26 @@ SROpenCodeLocationsMap class >> readColor [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 12:04'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
 }
 SROpenCodeLocationsMap >> changesOf: someLocations [
 	"The session's changes in the shape of a loaded range, without a snapshot: Changes only, Context and Full picture then work on the image. Reads are not changes."
-	| kinds marks |
+	| kinds marks priorSources |
 	kinds := Dictionary new.
 	marks := SWAMarkSet new.
+	priorSources := Dictionary new.
 	someLocations do: [:each |
 		each isChanged ifTrue: [
 			kinds at: each key put: #modified.
-			marks add: each key]].
+			marks add: each key.
+			(self methodOf: each) ifNotNil: [:method |
+				(self priorSourceOf: method changedAt: each firstChangeTime)
+					ifNil: [kinds at: each key put: #added]
+					ifNotNil: [:source | priorSources at: each key put: source]]]].
 	^ Dictionary new
 		at: #kinds put: kinds;
 		at: #marks put: marks;
-		at: #priorSources put: Dictionary new;
+		at: #priorSources put: priorSources;
 		at: #snapshot put: nil;
 		yourself
 ]
@@ -97,6 +102,23 @@ SROpenCodeLocationsMap >> feed [
 
 {
 	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
+}
+SROpenCodeLocationsMap >> methodOf: aLocation [
+	"Nil for classes, files, and methods no longer in the image."
+	| name class selector |
+	(aLocation key includesSubstring: '>>') ifFalse: [^ nil].
+	name := (aLocation key copyUpTo: $>) withBlanksTrimmed.
+	class := Smalltalk classNamed: (name copyReplaceAll: ' class' with: '').
+	class ifNil: [^ nil].
+	(name endsWith: ' class') ifTrue: [class := class class].
+	selector := Symbol lookup: (aLocation key copyAfterLast: $>).
+	selector ifNil: [^ nil].
+	^ class compiledMethodAt: selector ifAbsent: [nil]
+]
+
+{
+	#category : #updating,
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:52'
 }
 SROpenCodeLocationsMap >> packageGlobFor: somePackageNames [
@@ -125,6 +147,25 @@ SROpenCodeLocationsMap >> packageNamesFor: someLocations [
 }
 SROpenCodeLocationsMap >> pane [
 	^ window allMorphs detect: [:each | each isKindOf: SWAPane] ifNone: [nil]
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 11:00'
+}
+SROpenCodeLocationsMap >> priorSourceOf: aMethod changedAt: milliseconds [
+	"The newest version from before the session changed it, nil when there is none. Stamps are local time to the minute, read as UTC, so a version from the minute of the change counts as the session's. Line endings as in the map's nodes, or the diff matches no line."
+	| class versions before |
+	class := aMethod methodClass.
+	versions := ChangeSet
+		scanVersionsOf: aMethod
+		class: class
+		meta: class isMeta
+		category: (class organization categoryOfElement: aMethod selector)
+		selector: aMethod selector.
+	before := milliseconds // 1000 + DateAndTime localOffset asSeconds // 60 * 60.
+	versions do: [:each | each timeStamp asUnixTime < before ifTrue: [^ each string asString withSqueakLineEndings]].
+	^ nil
 ]
 
 {
@@ -211,12 +252,12 @@ SROpenCodeLocationsMap >> setFeed: aLocationsFeed [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 12:04'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
 }
 SROpenCodeLocationsMap >> showChangesOf: someLocations in: aView [
 	| changes |
 	changes := self changesOf: someLocations.
-	aView gitRangeState: {self title. nil. nil. changes. Dictionary new. self title}.
+	aView gitRangeState: {self title. nil. nil. changes. changes at: #priorSources. self title}.
 	aView showGitChanges: changes.
 ]
 

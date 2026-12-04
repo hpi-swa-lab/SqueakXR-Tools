@@ -10,7 +10,8 @@ Class {
 		'isChanged',
 		'count',
 		'lastTime',
-		'namespace'
+		'namespace',
+		'firstChangeTime'
 	],
 	#category : #'SqueakXRTools-OpenCode',
 	#'squeak_changestamp' : '<historical>'
@@ -42,6 +43,15 @@ SROpenCodeLocation >> browse [
 }
 SROpenCodeLocation >> count [
 	^ count
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
+}
+SROpenCodeLocation >> firstChangeTime [
+	"Milliseconds since 1970, nil when the session only read it."
+	^ firstChangeTime
 ]
 
 {
@@ -94,10 +104,11 @@ SROpenCodeLocation >> lastTime [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:26'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
 }
 SROpenCodeLocation >> noteChanged: aBoolean at: aTime [
 	isChanged := isChanged or: [aBoolean].
+	aBoolean ifTrue: [firstChangeTime := firstChangeTime ifNil: [aTime] ifNotNil: [:time | time min: aTime]].
 	count := count + 1.
 	lastTime := lastTime max: aTime.
 ]

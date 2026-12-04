@@ -45,6 +45,30 @@ SROpenCodeLocationsTest >> messageWithTool: aName input: anInput calls: someCall
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 11:00'
+}
+SROpenCodeLocationsTest >> testChangesDiffAgainstTheVersionBeforeTheSession [
+	"The prior source has the line endings of the map's nodes, or the diff matches no line."
+	| map new changed changes now |
+	map := SROpenCodeLocationsMap new.
+	now := DateAndTime now asUnixTime * 1000.
+	new := (SROpenCodeLocation key: 'SROpenCodeLocationsMap>>changesOf:' kind: #method namespace: 'winsqueak')
+		noteChanged: true at: 0;
+		yourself.
+	changed := (SROpenCodeLocation key: 'SROpenCodeLocation>>noteChanged:at:' kind: #method namespace: 'winsqueak')
+		noteChanged: true at: now + 120000;
+		yourself.
+	changes := map changesOf: {new. changed}.
+	self assert: #added equals: ((changes at: #kinds) at: new key).
+	self deny: ((changes at: #priorSources) includesKey: new key).
+	self assert: #modified equals: ((changes at: #kinds) at: changed key).
+	self
+		assert: (SWAMethodInfoCache sourceOf: SROpenCodeLocation >> #noteChanged:at:) asString
+		equals: ((changes at: #priorSources) at: changed key).
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:29'
 }
 SROpenCodeLocationsTest >> testCodeModeReadsAreReads [
@@ -96,6 +120,18 @@ SROpenCodeLocationsTest >> testMapPackagesAreThoseOfTheLocations [
 		assert: (Set withAll: #('SqueakTerminal' 'SqueakXRTools' 'SWA-Base'))
 		equals: (map packageNamesFor: locations).
 	self assert: 'SWA-Base, SqueakTerminal' equals: (map packageGlobFor: #('SqueakTerminal' 'SWA-Base')).
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 10:52'
+}
+SROpenCodeLocationsTest >> testToolPartTimeIsWhenItRan [
+	| message locations |
+	message := self messageWithTool: 'execute' input: Dictionary new calls: {self call: 'winsqueak.write_method_code' input: {'class' -> 'SWATermMorph'. 'method' -> 'cellExtent'}}.
+	(message at: 'content') first at: 'time' put: (Dictionary new at: 'ran' put: 5000; yourself).
+	locations := SROpenCodeLocations locationsIn: {message}.
+	self assert: 5000 equals: (locations at: 'SWATermMorph>>cellExtent') firstChangeTime.
 ]
 
 {
