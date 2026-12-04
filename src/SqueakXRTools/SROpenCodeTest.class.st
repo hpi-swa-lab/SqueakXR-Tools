@@ -56,12 +56,54 @@ SROpenCodeTest >> tearDown [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCodeTest >> testAReferenceInTheFoldedSidebarIsMarkedOnTheFold [
+
+	| term esc line box cell |
+	term := SWATermMorph new activatesCodeReferences: true; yourself.
+	esc := String with: Character escape.
+	line := (String new: 80 withAll: $ ), esc, '[44m', ('  SRPlane>>texcoords' forceTo: 40 paddingWith: $ ), esc, '[0m'.
+	1 to: term terminal rows - 1 do: [:row | term feed: line, (String with: Character cr with: Character lf)].
+	term feed: line.
+	openCodePanel panel morph: term.
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	openCodePanel foldTerminal: 0.1.
+	cell := term cellExtent.
+	openCodePanel panel instVarNamed: 'lastHoverPoint' put: (85 * cell x) @ (5.5 * cell y).
+	(term valueOfProperty: #codeReferenceHover) resolveAt: 85 @ 5 bytes: (term displayedRowBytes: 5).
+	openCodePanel updateCodeReferenceHover.
+	box := openCodePanel codeReferenceHoverBox.
+	self assert: box visible.
+	self assert: box parent == openCodePanel panel sections last.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCodeTest >> testAResizedPanelTurnsAboutItsOwnMiddle [
+	"A resize moves the terminal inside the app, far from the app''s origin; turning about that origin would swing it away."
+
+	| camera before |
+	camera := 0 @ 1.6m @ 0.
+	openCodePanel globalTranslation: 0 @ 1.6m @ -1.5m.
+	openCodePanel panel localPosition: 1.9m @ 0 @ 0.
+	before := openCodePanel panel focusPoint.
+	openCodePanel faceViewerAt: camera.
+	[openCodePanel panel alignmentTween isStepping] whileTrue: [openCodePanel panel alignmentTween step: 0.1].
+	self assert: (openCodePanel panel focusPoint - before) length < 1mm.
+	self assert: ((openCodePanel panel forward dot: (camera - openCodePanel panel focusPoint) normalized) > 0.9999).
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
 }
 SROpenCodeTest >> testASideTheViewerStandsInFrontOfStaysFlat [
 
-	openCodePanel instVarNamed: 'viewer' put: 1m @ 0 @ 1m.
-	self assert: 0 equals: (openCodePanel sideAngleFor: 0.5m).
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	self assert: 0 equals: (openCodePanel sideAngleFor: 0.5m side: -1).
 ]
 
 {
@@ -214,6 +256,19 @@ SROpenCodeTest >> testEmptyDirectoryKeepsTheShellWorkingDirectory [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:30'
+}
+SROpenCodeTest >> testGrabbingAFoldedPaneGrabsTheWholeApp [
+
+	openCodePanel panel morph: (SWATermMorphTest new feedSidebarFrom: 80).
+	openCodePanel foldTerminal: 0.1.
+	self assert: 2 equals: openCodePanel panel sections size.
+	openCodePanel panel sections do: [:each |
+		self assert: each grabTarget == openCodePanel].
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'leo-MCPServer 11/18/2026 17:36'
 }
 SROpenCodeTest >> testGrabbingTheAppStopsAligning [
@@ -341,14 +396,14 @@ SROpenCodeTest >> testSessionListSitsRightOfTheTerminalAtItsTop [
 
 {
 	#category : #tests,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
 }
 SROpenCodeTest >> testSidesTurnAlikeAndAtMostSixtyDegrees [
 
-	openCodePanel instVarNamed: 'viewer' put: 0 @ 0 @ 1m.
-	self assert: ((openCodePanel sideAngleFor: 0.5m) closeTo: (openCodePanel sideAngleFor: -0.5m)).
-	self assert: ((openCodePanel sideAngleFor: 0.5m) closeTo: 0.5 arcTan radiansToDegrees).
-	self assert: 60 equals: (openCodePanel sideAngleFor: 10m).
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	self assert: ((openCodePanel sideAngleFor: 0.5m side: 1) closeTo: (openCodePanel sideAngleFor: -0.5m side: -1)).
+	self assert: ((openCodePanel sideAngleFor: 0.5m side: 1) closeTo: 0.5 arcTan radiansToDegrees).
+	self assert: 60 equals: (openCodePanel sideAngleFor: 10m side: 1).
 ]
 
 {
@@ -373,6 +428,55 @@ SROpenCodeTest >> testTerminalSurfaceGrabsTheContainer [
 	| surface |
 	surface := openCodePanel panel children detect: [:each | each isKindOf: SRPlane].
 	self assert: surface grabTarget identical: openCodePanel.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCodeTest >> testTheSessionListContinuesTheFoldedSidebar [
+
+	| side list |
+	openCodePanel panel morph: (SWATermMorphTest new feedSidebarFrom: 80).
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	openCodePanel foldTerminal: 0.1.
+	openCodePanel positionSessionList.
+	side := openCodePanel panel sections last.
+	list := openCodePanel sessionList.
+	self assert: ((list forward dot: side normal) abs closeTo: 1).
+	self assert: (list globalTranslation - side globalTranslation) length
+		> (side scale x / 2 + (list slabWidth / 2)).
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCodeTest >> testTheSidesFollowAResizedPanel [
+
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	openCodePanel panel localPosition: 1.9m @ 0 @ 0.
+	self assert: ((openCodePanel sideAngleFor: 2.4m side: 1) closeTo: 0.5 arcTan radiansToDegrees).
+	self assert: ((openCodePanel sideAngleFor: 1.4m side: -1) closeTo: 0.5 arcTan radiansToDegrees).
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCodeTest >> testTheTerminalSidebarFoldsTowardTheViewer [
+
+	| side |
+	openCodePanel panel morph: (SWATermMorphTest new feedSidebarFrom: 80).
+	openCodePanel instVarNamed: 'viewerDistance' put: 1m.
+	openCodePanel foldTerminal: 0.1.
+	self assert: 2 equals: openCodePanel panel sections size.
+	side := openCodePanel panel sections last.
+	self assert: (side normal dot: openCodePanel panel plane normal) < 0.99.
+	openCodePanel panel morph: (Morph new extent: 400 @ 300).
+	openCodePanel instVarNamed: 'paneCheckIn' put: 0.
+	openCodePanel foldTerminal: 0.1.
+	self assert: openCodePanel panel sections isEmpty.
 ]
 
 {

@@ -9,7 +9,9 @@ Class {
 		'buttonBar',
 		'sessionList',
 		'terminalId',
-		'viewer'
+		'viewerDistance',
+		'paneEdge',
+		'paneCheckIn'
 	],
 	#classVars : [
 		'StartingDirectory'
@@ -39,16 +41,19 @@ SROpenCode class >> launchCommandForDirectory: aDirectory terminal: aTerminalId 
 
 {
 	#category : #'instance creation',
-	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 15:00'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:21'
 }
 SROpenCode class >> open [
+	"Turned like a dropped app: upright, with the main pane toward the opener."
 
+	| app |
 	SWATermLibrary ensureInstalled ifFalse: [^ nil].
-	^ self new
+	app := self new
 		startOpenCode;
 		openInFront;
-		faceCamera;
 		yourself.
+	app faceViewerAt: app world camera globalTranslation.
+	^ app
 ]
 
 {
@@ -129,48 +134,106 @@ SROpenCode >> codeMapPanel [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:15'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 15:57'
 }
 SROpenCode >> codeReferenceHoverBox [
-	^ panel plane children
-		detect: [:each | each name = 'code-reference-hover']
-		ifNone: [panel plane addChild: (SRCube new
-			name: 'code-reference-hover';
-			color: (Color r: 0.5 g: 0.85 b: 0.56 alpha: 0.3);
-			drawWires: false;
-			ignoreCollision: true;
-			visible: false;
-			yourself)]
+	"Hangs from the plane or section showing the reference, so a fold turns it along."
+
+	(panel sections copyWith: panel plane) do: [:each |
+		(each children detect: [:child | child name = 'code-reference-hover'] ifNone: [nil])
+			ifNotNil: [:found | ^ found]].
+	^ panel plane addChild: (SRCube new
+		name: 'code-reference-hover';
+		color: (Color r: 0.5 g: 0.85 b: 0.56 alpha: 0.3);
+		drawWires: false;
+		ignoreCollision: true;
+		visible: false;
+		yourself)
 ]
 
 {
 	#category : #grabbing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
 }
 SROpenCode >> faceViewerAt: aPoint [
-	"The viewer ends up on the main pane''s forward axis once the alignment is done."
 
-	| focus |
+	viewerDistance := (aPoint - panel focusPoint) length.
 	panel alignTowards: aPoint.
-	focus := self globalTransform globalPointToLocal: panel focusPoint.
-	viewer := focus + ((self globalTransform globalDirToLocal: panel forward) normalized
-		* (aPoint - panel focusPoint) length).
 ]
 
 {
 	#category : #'side panels',
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCode >> focusLocal [
+	"The main pane''s middle from the last pane check; asking the terminal reads its cells."
+
+	| morph right |
+	morph := panel morph.
+	right := paneEdge ifNil: [morph right].
+	^ self globalTransform globalPointToLocal:
+		(panel globalPointForMorphPoint: (morph left + right / 2) @ morph center y)
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCode >> foldTerminal: deltaTime [
+	"Finding the panes reads the terminal''s cells, so it runs twice a second, not every frame."
+
+	| folded center |
+	(panel isNil or: [panel morph isNil]) ifTrue: [^ self].
+	paneCheckIn := (paneCheckIn ifNil: [0]) - deltaTime.
+	paneCheckIn <= 0 ifTrue: [ | panes |
+		paneCheckIn := 0.5.
+		panes := panel morph paneBounds.
+		paneEdge := panes size > 1 ifTrue: [panes second left]].
+	paneEdge ifNil: [^ panel unfold].
+	folded := paneEdge + panel morph right / 2 @ panel morph center y.
+	center := self globalTransform globalPointToLocal: (panel globalPointForMorphPoint: folded).
+	panel foldAt: paneEdge angle: (self sideAngleFor: center x side: (center x - self focusLocal x) sign).
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 15:58'
+}
+SROpenCode >> foldedEdgeOn: side do: aBlock [
+	"Answers the folded pane''s outer edge, relative to the panel and at its middle height, and its angle."
+
+	| section center direction outer |
+	panel sections size = 2 ifFalse: [^ self].
+	section := panel sections last.
+	center := self globalTransform globalPointToLocal: section globalTranslation.
+	(center x - panel localPosition x) * side > 0 ifFalse: [^ self].
+	direction := (self globalTransform globalDirToLocal:
+		(section globalTransform localDirToGlobal: 1 @ 0 @ 0)) normalized.
+	direction x * side < 0 ifTrue: [direction := direction negated].
+	outer := center + (direction * (section scale x / 2)) - panel localPosition.
+	aBlock
+		value: outer x @ 0 @ outer z
+		value: (direction z / direction x abs) arcTan radiansToDegrees
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
 }
 SROpenCode >> hinge: anObject at: hingeX width: aWidth height: aY rotation: aQuaternion [
-	"Around the edge next to the terminal, so the side stays attached while it turns."
+	"Around the edge next to the terminal, so the side stays attached while it turns. With the terminal folded on this side, it continues the fold."
 
-	| side angle |
+	| side angle start |
 	side := hingeX sign.
-	angle := self sideAngleFor: hingeX + (side * aWidth / 2).
+	start := hingeX @ 0 @ 0.
+	angle := self sideAngleFor: panel localPosition x + hingeX + (side * aWidth / 2) side: side.
+	self foldedEdgeOn: side do: [:edge :foldAngle |
+		angle := foldAngle.
+		start := edge + ((side * angle degreeCos * 1cm) @ 0 @ (angle degreeSin * 1cm))].
 	anObject
-		localPosition: panel localPosition
-			+ ((hingeX + (side * angle degreeCos * aWidth / 2)) @ aY @ (angle degreeSin * aWidth / 2));
-		localRotation: (Quaternion angle: side negated * angle axis: Vector3 up) * aQuaternion.
+		localPosition: panel localPosition + start
+			+ ((side * angle degreeCos * aWidth / 2) @ aY @ (angle degreeSin * aWidth / 2));
+		localRotation: aQuaternion * (Quaternion angle: side negated * angle axis: Vector3 up).
 ]
 
 {
@@ -405,14 +468,14 @@ SROpenCode >> sessionList [
 
 {
 	#category : #'side panels',
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
 }
-SROpenCode >> sideAngleFor: centerX [
+SROpenCode >> sideAngleFor: centerX side: side [
 	"Turns a side toward the viewer as far as it lies outside the viewer, at most 60 degrees."
 
-	| outside depth |
-	viewer ifNil: [^ 0].
-	outside := (centerX - viewer x) * centerX sign.
+	| viewer outside depth |
+	viewer := self viewerPoint ifNil: [^ 0].
+	outside := (centerX - viewer x) * side.
 	depth := viewer z - panel localPosition z.
 	(outside <= 0 or: [depth <= 0]) ifTrue: [^ 0].
 	^ (outside / depth) arcTan radiansToDegrees min: 60
@@ -432,12 +495,13 @@ SROpenCode >> startOpenCode [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:28'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 15:55'
 }
 SROpenCode >> step: deltaTime [
 	super step: deltaTime.
 	self positionButtonBar.
 	self positionSessionList.
+	self foldTerminal: deltaTime.
 	self updateCodeReferenceHover.
 	self updateCodeLocations: deltaTime.
 ]
@@ -519,11 +583,11 @@ SROpenCode >> updateCodeLocations: deltaTime [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:15'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 15:57'
 }
 SROpenCode >> updateCodeReferenceHover [
-	"The box is a child of the plane, in its unit square, so panel moves and resizes carry it along."
-	| morph span box cell |
+
+	| morph span box cell rect center target |
 	panel ifNil: [^ self].
 	morph := panel morph.
 	(morph respondsTo: #codeReferenceSpanAt:) ifFalse: [^ self].
@@ -531,12 +595,29 @@ SROpenCode >> updateCodeReferenceHover [
 	box := self codeReferenceHoverBox.
 	span ifNil: [^ box visible: false].
 	cell := morph cellExtent.
+	rect := (span second - 1 * cell x) @ (span first * cell y)
+		extent: (span third - span second + 1 * cell x) @ cell y.
+	center := rect origin + rect corner / 2 / morph extent.
+	target := panel planeAtTextureCoordinate: center.
+	box parent == target ifFalse: [
+		box remove.
+		target addChild: box].
 	box
-		localPosition: (span second - 1 + span third * cell x / 2 / morph width - 0.5)
-			@ 0
-			@ (span first + 0.5 * cell y / morph height - 0.5);
-		scale: (span third - span second + 1 * cell x / morph width) @ 3mm @ (cell y / morph height);
+		localPosition: (target localPointAtTextureCoordinate: center);
+		scale: (rect width / morph width / target texcoords width) @ 3mm @ (rect height / morph height / target texcoords height);
 		visible: true.
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:26'
+}
+SROpenCode >> viewerPoint [
+	"In front of the main pane, at the distance of the last drop, so a resize does not leave it behind."
+
+	(viewerDistance isNil or: [panel morph isNil]) ifTrue: [^ nil].
+	^ self focusLocal
+		+ ((self globalTransform globalDirToLocal: panel forward) normalized * viewerDistance)
 ]
 
 {
