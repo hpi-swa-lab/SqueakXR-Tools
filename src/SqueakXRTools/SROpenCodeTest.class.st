@@ -13,6 +13,16 @@ Class {
 
 {
 	#category : #helpers,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCodeTest >> facingOf: anObject toward: aPoint [
+	"Both faces of a side panel are readable, so either normal counts."
+
+	^ (anObject forward dot: (aPoint - anObject globalTranslation) normalized) abs
+]
+
+{
+	#category : #helpers,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:26'
 }
 SROpenCodeTest >> press: aLabel [
@@ -46,6 +56,16 @@ SROpenCodeTest >> tearDown [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCodeTest >> testASideTheViewerStandsInFrontOfStaysFlat [
+
+	openCodePanel instVarNamed: 'viewer' put: 1m @ 0 @ 1m.
+	self assert: 0 equals: (openCodePanel sideAngleFor: 0.5m).
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:52'
 }
 SROpenCodeTest >> testAddingToAWorldMountsTheTerminalMorph [
@@ -58,6 +78,25 @@ SROpenCodeTest >> testAddingToAWorldMountsTheTerminalMorph [
 		self assert: terminalMorph owner identical: testWorld morphicWorld.
 		self assert: (testWorld children select: [:each | each isMorphPanel]) isEmpty]
 		ensure: [testWorld removeChild: openCodePanel].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:38'
+}
+SROpenCodeTest >> testAligningTurnsTheMainPaneOfTheTerminalToTheCamera [
+	"Not the middle of the panel: with a sidebar the reader looks at the left."
+
+	| camera term focus |
+	camera := 0 @ 1.6m @ 0.
+	term := SWATermMorphTest new feedSidebarFrom: 60.
+	openCodePanel panel morph: term.
+	openCodePanel globalTranslation: 0.5m @ 1.6m @ -2m.
+	openCodePanel panel alignTowards: camera.
+	[openCodePanel panel alignmentTween isStepping] whileTrue: [openCodePanel panel alignmentTween step: 0.1].
+	focus := openCodePanel panel focusPoint.
+	self assert: (focus - openCodePanel panel globalTranslation) length > 10cm.
+	self assert: ((openCodePanel panel forward dot: (camera - focus) normalized) > 0.9999).
 ]
 
 {
@@ -134,6 +173,25 @@ SROpenCodeTest >> testCodeViewsAreClosedByDefault [
 	self assert: openCodePanel codeLocationsPanel isNil.
 	self assert: openCodePanel codeMapPanel isNil.
 	self assert: openCodePanel codeLocationsFeed isNil.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:48'
+}
+SROpenCodeTest >> testDroppingTurnsTheSideListTowardTheViewer [
+
+	| camera flat turned |
+	camera := 0 @ 1.6m @ 0.
+	openCodePanel globalTranslation: 0 @ 1.6m @ -1.5m.
+	openCodePanel positionSessionList.
+	flat := self facingOf: openCodePanel sessionList toward: camera.
+	openCodePanel faceViewerAt: camera.
+	[openCodePanel panel alignmentTween isStepping] whileTrue: [openCodePanel panel alignmentTween step: 0.1].
+	openCodePanel positionSessionList.
+	turned := self facingOf: openCodePanel sessionList toward: camera.
+	self assert: turned > flat.
+	self assert: turned > 0.99.
 ]
 
 {
@@ -279,6 +337,18 @@ SROpenCodeTest >> testSessionListSitsRightOfTheTerminalAtItsTop [
 	halfHeight := openCodePanel panel morph height / openCodePanel panel pixelsPerMeter / 2.
 	self assert: list localPosition x - (list slabWidth / 2) > halfWidth.
 	self assert: (list localPosition y + (list slabHeight / 2) - halfHeight) abs < 0.00001.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCodeTest >> testSidesTurnAlikeAndAtMostSixtyDegrees [
+
+	openCodePanel instVarNamed: 'viewer' put: 0 @ 0 @ 1m.
+	self assert: ((openCodePanel sideAngleFor: 0.5m) closeTo: (openCodePanel sideAngleFor: -0.5m)).
+	self assert: ((openCodePanel sideAngleFor: 0.5m) closeTo: 0.5 arcTan radiansToDegrees).
+	self assert: 60 equals: (openCodePanel sideAngleFor: 10m).
 ]
 
 {

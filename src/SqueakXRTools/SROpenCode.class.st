@@ -8,7 +8,8 @@ Class {
 		'panel',
 		'buttonBar',
 		'sessionList',
-		'terminalId'
+		'terminalId',
+		'viewer'
 	],
 	#classVars : [
 		'StartingDirectory'
@@ -143,6 +144,36 @@ SROpenCode >> codeReferenceHoverBox [
 ]
 
 {
+	#category : #grabbing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCode >> faceViewerAt: aPoint [
+	"The viewer ends up on the main pane''s forward axis once the alignment is done."
+
+	| focus |
+	panel alignTowards: aPoint.
+	focus := self globalTransform globalPointToLocal: panel focusPoint.
+	viewer := focus + ((self globalTransform globalDirToLocal: panel forward) normalized
+		* (aPoint - panel focusPoint) length).
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCode >> hinge: anObject at: hingeX width: aWidth height: aY rotation: aQuaternion [
+	"Around the edge next to the terminal, so the side stays attached while it turns."
+
+	| side angle |
+	side := hingeX sign.
+	angle := self sideAngleFor: hingeX + (side * aWidth / 2).
+	anObject
+		localPosition: panel localPosition
+			+ ((hingeX + (side * angle degreeCos * aWidth / 2)) @ aY @ (angle degreeSin * aWidth / 2));
+		localRotation: (Quaternion angle: side negated * angle axis: Vector3 up) * aQuaternion.
+]
+
+{
 	#category : #initialization,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:58'
 }
@@ -228,12 +259,13 @@ SROpenCode >> onGrabStarted: aHand [
 
 {
 	#category : #grabbing,
-	#'squeak_changestamp' : 'leo-MCPServer 11/18/2026 17:35'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
 }
 SROpenCode >> onGrabStopped: aHand [
+	"The world camera is the dropping avatar''s while its hand acts."
 
 	super onGrabStopped: aHand.
-	panel alignToCamera
+	self world ifNotNil: [:aWorld | self faceViewerAt: aWorld camera globalTranslation].
 ]
 
 {
@@ -325,17 +357,22 @@ SROpenCode >> positionButtonBar [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:43'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
 }
 SROpenCode >> positionSessionList [
+
 	| halfWidth halfHeight |
 	sessionList ifNil: [^ self].
 	panel ifNil: [^ self].
 	panel morph ifNil: [^ self].
 	halfWidth := panel morph width / panel pixelsPerMeter / 2.
 	halfHeight := panel morph height / panel pixelsPerMeter / 2.
-	sessionList localPosition: panel localPosition
-		+ ((halfWidth + 1cm + (sessionList slabWidth / 2)) @ (halfHeight - (sessionList slabHeight / 2)) @ 0).
+	self
+		hinge: sessionList
+		at: halfWidth + 1cm
+		width: sessionList slabWidth
+		height: halfHeight - (sessionList slabHeight / 2)
+		rotation: Quaternion identity.
 ]
 
 {
@@ -364,6 +401,21 @@ SROpenCode >> removeClosedSidePanels [
 }
 SROpenCode >> sessionList [
 	^ sessionList
+]
+
+{
+	#category : #'side panels',
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
+}
+SROpenCode >> sideAngleFor: centerX [
+	"Turns a side toward the viewer as far as it lies outside the viewer, at most 60 degrees."
+
+	| outside depth |
+	viewer ifNil: [^ 0].
+	outside := (centerX - viewer x) * centerX sign.
+	depth := viewer z - panel localPosition z.
+	(outside <= 0 or: [depth <= 0]) ifTrue: [^ 0].
+	^ (outside / depth) arcTan radiansToDegrees min: 60
 ]
 
 {
@@ -445,20 +497,23 @@ SROpenCode >> toggleVoiceMode [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 13:47'
 }
 SROpenCode >> updateCodeLocations: deltaTime [
 	"Keeps the list left of the text; the map is a free-standing panel and is not moved."
+
 	(panel isNil or: [panel morph isNil]) ifTrue: [^ self].
 	self removeClosedSidePanels.
 	self codeLocationsPanel ifNotNil: [:list |
 		list morph ifNotNil: [:window | | width height |
 			width := window width / list pixelsPerMeter.
 			height := window height / list pixelsPerMeter.
-			list localPosition: panel localPosition
-				+ ((panel morph width / panel pixelsPerMeter / 2 + 1cm + (width / 2)) negated
-					@ (panel morph height / panel pixelsPerMeter / 2 - (height / 2))
-					@ 0)]].
+			self
+				hinge: list
+				at: (panel morph width / panel pixelsPerMeter / 2 + 1cm) negated
+				width: width
+				height: panel morph height / panel pixelsPerMeter / 2 - (height / 2)
+				rotation: panel localRotation]].
 	self codeLocationsFeed ifNotNil: [:feed | feed stepBy: deltaTime].
 ]
 
