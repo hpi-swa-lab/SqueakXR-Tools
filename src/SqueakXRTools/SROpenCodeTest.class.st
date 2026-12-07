@@ -372,6 +372,38 @@ SROpenCodeTest >> testResizeHandlesKeepTheirOwnGrabTargets [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCodeTest >> testResumeButtonShowsOnlyWhileTheSessionIsGone [
+	openCodePanel updateResumeButton.
+	self deny: (openCodePanel children includes: openCodePanel resumeBar).
+	openCodePanel panel morph detachAfterSnapshot.
+	openCodePanel updateResumeButton.
+	self assert: (openCodePanel children includes: openCodePanel resumeBar).
+	self assert: openCodePanel resumeBar localPosition x equals: openCodePanel panel localPosition x.
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCodeTest >> testResumingReopensTheLastSessionInItsDirectory [
+	| path |
+	path := OpenCodeService terminalStatePathFor: openCodePanel terminalId.
+	FileDirectory default assureExistenceOfPath: (FileDirectory dirPathFor: path).
+	[FileStream forceNewFileNamed: path do: [:file |
+		file nextPutAll: '{"sessionID":"ses_1","directory":', (STONJSON toString: FileDirectory default fullName), ',"updated":0}'].
+	openCodePanel panel morph detachAfterSnapshot.
+	openCodePanel resume.
+	self deny: openCodePanel panel morph isDetached.
+	self assert: (openCodePanel panel morph lastInput includesSubstring: 'opencode --session ''ses_1''').
+	self assert: (openCodePanel panel morph lastInput includesSubstring: FileDirectory default fullName).
+	self deny: (openCodePanel children includes: openCodePanel resumeBar)]
+		ensure: [FileDirectory default deleteFileNamed: path].
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:44'
 }
 SROpenCodeTest >> testSessionListGrabsTheContainer [
@@ -481,6 +513,15 @@ SROpenCodeTest >> testTheTerminalSidebarFoldsTowardTheViewer [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCodeTest >> testUnixResumeNamesTheSession [
+	self assert: (SROpenCode launchCommandForDirectory: '' terminal: 'T1' session: 'ses_1' platform: 'unix')
+		equals: 'SQUEAKXR_TERMINAL=T1 opencode --session ''ses_1'''.
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:59'
 }
 SROpenCodeTest >> testUnixStartingDirectoryIsQuotedLiterally [
@@ -509,6 +550,15 @@ SROpenCodeTest >> testVoiceToggleWritesControlXThenV [
 
 	openCodePanel toggleVoiceMode.
 	self assert: openCodePanel panel morph lastInput asByteArray equals: #[24 118].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCodeTest >> testWindowsResumeNamesTheSession [
+	self assert: (SROpenCode launchCommandForDirectory: 'C:\work' terminal: 'T1' session: 'ses_1' platform: 'Win32')
+		equals: '$env:SQUEAKXR_TERMINAL = ''T1''; Set-Location -LiteralPath ''C:\work'' -ErrorAction Stop; if ($?) { opencode --session ''ses_1'' }'.
 ]
 
 {

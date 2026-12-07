@@ -11,7 +11,8 @@ Class {
 		'terminalId',
 		'viewerDistance',
 		'paneEdge',
-		'paneCheckIn'
+		'paneCheckIn',
+		'resumeBar'
 	],
 	#classVars : [
 		'StartingDirectory'
@@ -22,21 +23,33 @@ Class {
 
 {
 	#category : #private,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:58'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
 }
 SROpenCode class >> launchCommandForDirectory: aDirectory terminal: aTerminalId platform: aPlatform [
+	^ self launchCommandForDirectory: aDirectory terminal: aTerminalId session: nil platform: aPlatform
+]
+
+{
+	#category : #private,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode class >> launchCommandForDirectory: aDirectory terminal: aTerminalId session: aSessionId platform: aPlatform [
 	"aTerminalId tells the TUI plugin in SqueakXR-Tools/opencode-squeak-plugin where to report its session."
-	| quotedDirectory |
+	| quote opencode |
+	quote := aPlatform = 'Win32'
+		ifTrue: [[:string | '''', (string copyReplaceAll: '''' with: ''''''), '''']]
+		ifFalse: [[:string | '''', (string copyReplaceAll: '''' with: '''"''"'''), '''']].
+	opencode := aSessionId
+		ifNil: ['opencode']
+		ifNotNil: ['opencode --session ', (quote value: aSessionId)].
 	aPlatform = 'Win32' ifTrue: [
-		quotedDirectory := aDirectory copyReplaceAll: '''' with: ''''''.
-		^ '$env:SQUEAKXR_TERMINAL = ''', aTerminalId, '''; ',
+		^ '$env:SQUEAKXR_TERMINAL = ', (quote value: aTerminalId), '; ',
 			(aDirectory
-				ifEmpty: ['opencode']
-				ifNotEmpty: ['Set-Location -LiteralPath ''', quotedDirectory, ''' -ErrorAction Stop; if ($?) { opencode }'])].
-	quotedDirectory := aDirectory copyReplaceAll: '''' with: '''"''"'''.
+				ifEmpty: [opencode]
+				ifNotEmpty: ['Set-Location -LiteralPath ', (quote value: aDirectory), ' -ErrorAction Stop; if ($?) { ', opencode, ' }'])].
 	^ aDirectory
-		ifEmpty: ['SQUEAKXR_TERMINAL=', aTerminalId, ' opencode']
-		ifNotEmpty: ['cd -- ''', quotedDirectory, ''' && SQUEAKXR_TERMINAL=', aTerminalId, ' opencode']
+		ifEmpty: ['SQUEAKXR_TERMINAL=', aTerminalId, ' ', opencode]
+		ifNotEmpty: ['cd -- ', (quote value: aDirectory), ' && SQUEAKXR_TERMINAL=', aTerminalId, ' ', opencode]
 ]
 
 {
@@ -98,12 +111,12 @@ SROpenCode >> buttonBar [
 
 {
 	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCode >> codeLocationsFeed [
 	"Shared by the list and the map; nil while neither is open, so nothing polls."
 	self codeLocationsPanel ifNotNil: [:list | ^ list morph model].
-	^ self codeMapPanel ifNotNil: [:map | (map morph valueOfProperty: #openCodeLocationsMap) feed]
+	^ self codeMap ifNotNil: [:map | map feed]
 ]
 
 {
@@ -119,14 +132,22 @@ SROpenCode >> codeLocationsPanel [
 
 {
 	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
+}
+SROpenCode >> codeMap [
+	^ self codeMapPanel ifNotNil: [:container | container pane valueOfProperty: #openCodeLocationsMap]
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCode >> codeMapPanel [
-	"The map is a top-level panel of the world, so it is grabbed and placed on its own; it is found by the terminal its feed reads."
+	"The map is a container of its own in the world, so it is grabbed and placed on its own; it is found by the terminal its feed reads."
 	self world ifNil: [^ nil].
 	^ self world children
-		detect: [:each | (each isKindOf: SRMorphPanel) and: [each morph notNil and: [
-			(each morph valueOfProperty: #openCodeLocationsMap)
+		detect: [:each | (each isKindOf: SWAPaneXRContainer) and: [each pane notNil and: [
+			(each pane valueOfProperty: #openCodeLocationsMap)
 				ifNil: [false]
 				ifNotNil: [:map | map feed terminalId = terminalId]]]]
 		ifNone: [nil]
@@ -258,13 +279,22 @@ SROpenCode >> initialize [
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:58'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
 }
 SROpenCode >> launchOpenCode [
+	self launchOpenCodeIn: self class startingDirectory session: nil.
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> launchOpenCodeIn: aDirectory session: aSessionId [
 	"Types into the terminal's shell, so the TUI must not be running."
 	panel morph writeInput: (self class
-		launchCommandForDirectory: self class startingDirectory
+		launchCommandForDirectory: aDirectory
 		terminal: terminalId
+		session: aSessionId
 		platform: Smalltalk platformName), String cr.
 ]
 
@@ -282,6 +312,14 @@ SROpenCode >> mountTerminal [
 	morphicWorld ifNil: [^ self].
 	panel morph owner ifNotNil: [^ self].
 	SRMorphPanel withoutAddingToWorldDo: [morphicWorld addMorph: panel morph].
+]
+
+{
+	#category : #testing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> needsResume [
+	^ panel morph isNil or: [panel morph isDetached or: [panel morph pty isNil]]
 ]
 
 {
@@ -361,36 +399,35 @@ SROpenCode >> openCodeLocations [
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCode >> openCodeMap [
 	"Placed once beside the terminal, then left where the user puts it."
-	| map mapPanel x width height |
+	| map container extent x |
 	self codeMapPanel ifNotNil: [:existing | ^ existing].
 	(self world isNil or: [panel isNil or: [panel morph isNil]]) ifTrue: [^ nil].
 	map := SRMorphPanel withoutAddingToWorldDo: [
 		SROpenCodeLocationsMap openOn: (self codeLocationsFeed ifNil: [SROpenCodeLocations terminalId: terminalId])].
-	mapPanel := SRMorphPanel new morph: map window; yourself.
-	width := map window width / mapPanel pixelsPerMeter.
-	height := map window height / mapPanel pixelsPerMeter.
+	container := SWAPaneXRContainer on: map pane.
+	container name: map title.
+	extent := container paneExtent.
 	x := panel morph width / panel pixelsPerMeter / 2 + 1cm.
 	self codeLocationsPanel ifNotNil: [:list | x := x + (list morph width / list pixelsPerMeter) + 1cm].
-	self world addChild: mapPanel.
-	mapPanel
-		globalRotation: self globalRotation * panel localRotation;
-		globalTranslation: (self globalTransform localPointToGlobal: panel localPosition
-			+ ((x + (width / 2)) negated @ (panel morph height / panel pixelsPerMeter / 2 - (height / 2)) @ 0)).
-	^ mapPanel
+	self world addChild: container.
+	container globalTranslation: (self globalTransform localPointToGlobal: panel localPosition
+		+ ((x + (extent x / 2)) negated @ (panel morph height / panel pixelsPerMeter / 2 - (extent y / 2)) @ 0)).
+	container faceViewerAt: self world camera globalTranslation.
+	^ container
 ]
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:47'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCode >> openCodeReference: aCodeReference [
 	"With the code map open, a click in the terminal selects there instead of opening a browser. Files are looked for in the session's directory."
 	aCodeReference kind == #file ifTrue: [^ aCodeReference browseFileIn: self workingDirectory].
-	(self codeMapPanel ifNotNil: [:map | (map morph valueOfProperty: #openCodeLocationsMap) select: aCodeReference]) == true
+	(self codeMap ifNotNil: [:map | map select: aCodeReference]) == true
 		ifTrue: [^ self].
 	aCodeReference browse.
 ]
@@ -459,6 +496,50 @@ SROpenCode >> removeClosedSidePanels [
 ]
 
 {
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> resume [
+	"The shell and the TUI die with the VM. The plugin's last report names the session and its directory."
+	| state |
+	state := (OpenCodeService lastTerminalState: terminalId) ifNil: [Dictionary new].
+	panel morph ifNil: [
+		panel morph: self newTerminalMorph.
+		self mountTerminal].
+	panel morph isDetached
+		ifTrue: [panel morph reattach]
+		ifFalse: [panel morph startShell].
+	self
+		launchOpenCodeIn: (self resumeDirectoryFrom: state)
+		session: (state at: 'sessionID' ifAbsent: [nil]).
+	self updateResumeButton.
+]
+
+{
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> resumeBar [
+	^ resumeBar ifNil: [resumeBar := SRButtonBar new
+		grabTarget: self;
+		addButton: 'Resume' action: [self resume];
+		yourself]
+]
+
+{
+	#category : #private,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> resumeDirectoryFrom: aTerminalState [
+	"A session resumed in another directory would be a new session under the same id."
+	^ (aTerminalState at: 'directory' ifAbsent: [nil])
+		ifNil: [self class startingDirectory]
+		ifNotNil: [:path | (FileDirectory default directoryExists: path)
+			ifTrue: [path]
+			ifFalse: [self class startingDirectory]]
+]
+
+{
 	#category : #accessing,
 	#'squeak_changestamp' : 'jl-MCPServer 11/27/2026 15:43'
 }
@@ -495,12 +576,13 @@ SROpenCode >> startOpenCode [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 15:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
 }
 SROpenCode >> step: deltaTime [
 	super step: deltaTime.
 	self positionButtonBar.
 	self positionSessionList.
+	self updateResumeButton.
 	self foldTerminal: deltaTime.
 	self updateCodeReferenceHover.
 	self updateCodeLocations: deltaTime.
@@ -516,25 +598,27 @@ SROpenCode >> terminalId [
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:43'
 }
 SROpenCode >> toggleCodeLocations [
-	"Button actions run in the world process; windows are built in the UI process."
+	"Button actions run in the world process; windows are built in the UI process. The panel goes with the window, not at the next step: a stepping error leaves it showing the window's last image."
 	Project current addDeferredUIMessage: [
 		self codeLocationsPanel
 			ifNil: [self openCodeLocations]
-			ifNotNil: [:list | list morph delete]]
+			ifNotNil: [:list |
+				list morph delete.
+				list remove]]
 ]
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCode >> toggleCodeMap [
 	Project current addDeferredUIMessage: [
 		self codeMapPanel
 			ifNil: [self openCodeMap]
-			ifNotNil: [:map | map morph delete]]
+			ifNotNil: [:container | container close]]
 ]
 
 {
@@ -606,6 +690,20 @@ SROpenCode >> updateCodeReferenceHover [
 		localPosition: (target localPointAtTextureCoordinate: center);
 		scale: (rect width / morph width / target texcoords width) @ 3mm @ (rect height / morph height / target texcoords height);
 		visible: true.
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 10:35'
+}
+SROpenCode >> updateResumeButton [
+	| wanted |
+	wanted := self needsResume.
+	wanted = (self children includes: self resumeBar) ifFalse: [
+		wanted
+			ifTrue: [self addChild: resumeBar]
+			ifFalse: [resumeBar remove]].
+	wanted ifTrue: [resumeBar localPosition: panel localPosition + (0 @ 0 @ 1cm)].
 ]
 
 {

@@ -6,9 +6,9 @@ Class {
 	#superclass : #Object,
 	#instVars : [
 		'feed',
-		'window',
 		'signature',
-		'dataset'
+		'dataset',
+		'pane'
 	],
 	#category : #'SqueakXRTools-OpenCode',
 	#'squeak_changestamp' : '<historical>'
@@ -143,10 +143,10 @@ SROpenCodeLocationsMap >> packageNamesFor: someLocations [
 
 {
 	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:36'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCodeLocationsMap >> pane [
-	^ window allMorphs detect: [:each | each isKindOf: SWAPane] ifNone: [nil]
+	^ pane
 ]
 
 {
@@ -170,7 +170,7 @@ SROpenCodeLocationsMap >> priorSourceOf: aMethod changedAt: milliseconds [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 12:04'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCodeLocationsMap >> refresh [
 	"Rebuild only when the locations changed; recolouring flushes the whole map."
@@ -204,7 +204,7 @@ SROpenCodeLocationsMap >> refresh [
 	view addDataset: dataset; selectDataset: dataset.
 	view applyColorMetricSymbol: metric modeSymbol.
 	self showChangesOf: locations in: view.
-	window setLabel: self title.
+	pane flapHost ifNotNil: [:container | container name: self title].
 ]
 
 {
@@ -237,15 +237,15 @@ SROpenCodeLocationsMap >> select: aCodeReference [
 
 {
 	#category : #'initialize-release',
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:52'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCodeLocationsMap >> setFeed: aLocationsFeed [
 	"The session's own packages only; the stored Code Map working set is not used."
 	feed := aLocationsFeed.
-	window := SWAPane
+	pane := SWAPaneXRContainer paneFrom: (SWAPane
 		openOnPackageNamed: (self packageGlobFor: (self packageNamesFor: self smalltalkLocations))
-		leafKind: nil.
-	window setProperty: #openCodeLocationsMap toValue: self.
+		leafKind: nil).
+	pane setProperty: #openCodeLocationsMap toValue: self.
 	feed addDependent: self.
 	self refresh.
 ]
@@ -309,15 +309,15 @@ SROpenCodeLocationsMap >> title [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 12:05'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
 }
 SROpenCodeLocationsMap >> update: anAspect [
 	"A closed map unsubscribes itself, so the feed stops feeding it. Switching the pane to another drawing (class diagram, linear) needs the session data applied to that view too."
-	window world ifNil: [^ feed removeDependent: self].
+	pane world ifNil: [^ feed removeDependent: self].
 	anAspect == #labels ifFalse: [^ self].
-	(window valueOfProperty: #openCodeLocationsView) == self view ifFalse: [signature := nil].
+	(pane valueOfProperty: #openCodeLocationsView) == self view ifFalse: [signature := nil].
 	self refresh.
-	window setProperty: #openCodeLocationsView toValue: self view.
+	pane setProperty: #openCodeLocationsView toValue: self view.
 ]
 
 {
@@ -326,12 +326,4 @@ SROpenCodeLocationsMap >> update: anAspect [
 }
 SROpenCodeLocationsMap >> view [
 	^ self pane ifNotNil: [:pane | pane view]
-]
-
-{
-	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
-}
-SROpenCodeLocationsMap >> window [
-	^ window
 ]

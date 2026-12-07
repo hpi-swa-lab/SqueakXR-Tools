@@ -106,6 +106,22 @@ SROpenCodeLocationsTest >> testFileToolsAndDeduplication [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
+}
+SROpenCodeLocationsTest >> testMapHoldsItsPaneOutsideAnyWindow [
+	"So the pane can go onto an XR container of its own."
+	| map |
+	map := SRMorphPanel withoutAddingToWorldDo: [SROpenCodeLocationsMap openOn: (SROpenCodeLocations terminalId: 'test')].
+	[self assert: (map pane isKindOf: SWAPane).
+	self assert: map pane owner isNil.
+	self assert: map == (map pane valueOfProperty: #openCodeLocationsMap)]
+		ensure: [
+			map feed removeDependent: map.
+			map pane delete]
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:52'
 }
 SROpenCodeLocationsTest >> testMapPackagesAreThoseOfTheLocations [
