@@ -19,7 +19,8 @@ Class {
 		'onFinal',
 		'onError',
 		'timeline',
-		'audioBytes'
+		'audioBytes',
+		'source'
 	],
 	#category : #'SqueakXRTools-PushToTranscribe',
 	#'squeak_changestamp' : '<historical>'
@@ -190,7 +191,7 @@ SRLiveTranscriber >> audioSeconds [
 
 {
 	#category : #running,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
 }
 SRLiveTranscriber >> cancel [
 	| wasDone |
@@ -199,7 +200,8 @@ SRLiveTranscriber >> cancel [
 		done := true.
 		microphone stop].
 	self close.
-	wasDone ifFalse: [self logOutcome: 'cancelled' text: nil usage: nil error: nil].
+	(wasDone not and: [timeline includesKey: 'connected'])
+		ifTrue: [self logOutcome: 'cancelled' text: nil usage: nil error: nil].
 ]
 
 {
@@ -414,6 +416,14 @@ SRLiveTranscriber >> socket: aWebSocket [
 ]
 
 {
+	#category : #accessing,
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
+}
+SRLiveTranscriber >> source: aString [
+	source := aString.
+]
+
+{
 	#category : #running,
 	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
 }
@@ -493,7 +503,7 @@ SRLiveTranscriber >> transcriptFailed: anEvent [
 
 {
 	#category : #'usage log',
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
 }
 SRLiveTranscriber >> usageRecord: anOutcome text: aText usage: usage error: anError log: log [
 	| record now since cost |
@@ -502,7 +512,7 @@ SRLiveTranscriber >> usageRecord: anOutcome text: aText usage: usage error: anEr
 		ifTrue: [(to ifNil: [now] ifNotNil: [timeline at: to]) - (timeline at: from)]].
 	cost := log costOfUsage: usage model: self class model.
 	record := Dictionary newFrom: {
-		'source' -> 'push-to-transcribe'.
+		'source' -> (source ifNil: ['push-to-transcribe']).
 		'kind' -> 'dictation'.
 		'model' -> self class model.
 		'outcome' -> anOutcome.
