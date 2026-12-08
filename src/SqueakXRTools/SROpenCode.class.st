@@ -324,17 +324,22 @@ SROpenCode >> needsResume [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:35'
+	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 17:46'
 }
 SROpenCode >> newButtonBar [
-	^ SRButtonBar new
+	| bar |
+	bar := SRButtonBar new
 		grabTarget: self;
-		addButton: 'Voice mode' action: [self toggleVoiceMode];
-		addButton: 'Mute mic' action: [self toggleMicrophoneMute];
-		addButton: 'Code locations' action: [self toggleCodeLocations];
-		addButton: 'Code map' action: [self toggleCodeMap];
-		addButton: 'Quit' action: [self quit];
-		yourself
+		yourself.
+	bar addButton: 'Voice mode' action: [self toggleVoiceMode].
+	bar addButton: 'Mute mic' action: [self toggleMicrophoneMute].
+	Smalltalk at: #SRPushToTranscribeButton ifPresent: [:class |
+		bar addChild: (class new openCode: self; yourself).
+		bar layoutButtons].
+	bar addButton: 'Code locations' action: [self toggleCodeLocations].
+	bar addButton: 'Code map' action: [self toggleCodeMap].
+	bar addButton: 'Quit' action: [self quit].
+	^ bar
 ]
 
 {

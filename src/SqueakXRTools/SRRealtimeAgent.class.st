@@ -195,16 +195,20 @@ SRRealtimeAgent >> changed [
 
 {
 	#category : #connecting,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
 }
 SRRealtimeAgent >> connect [
 	"Waits on the network: call it from a background process."
-	| transport |
+	| transport started minted |
 	self isConnected ifTrue: [^ self].
 	state := #connecting.
 	self changed.
-	[transport := self mintTransport.
+	[started := Time millisecondClockValue.
+	 transport := self mintTransport.
+	 minted := Time millisecondClockValue.
 	 socket := self class webSocketTo: (transport at: 'url') token: (transport at: 'token').
+	 Smalltalk at: #SRRealtimeUsageTracker ifPresent: [:tracker |
+		(tracker startFor: self) connectedAfterMint: minted - started handshake: (Time millisecondsSince: minted)].
 	 "A quiet room sends nothing, and the stream would time out after 30 s."
 	 socket timeout: 24 * 3600.
 	 socket onMessage: [:data | self handleMessage: data].
@@ -223,10 +227,11 @@ SRRealtimeAgent >> connect [
 
 {
 	#category : #connecting,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
 }
 SRRealtimeAgent >> connectionClosed [
 	socket ifNil: [^ self].
+	Smalltalk at: #SRRealtimeUsageTracker ifPresent: [:tracker | tracker stopFor: self].
 	socket := nil.
 	microphone stop.
 	speaker stop.
@@ -250,10 +255,11 @@ SRRealtimeAgent >> describe: aClass [
 
 {
 	#category : #connecting,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
 }
 SRRealtimeAgent >> disconnect [
 	| ws |
+	Smalltalk at: #SRRealtimeUsageTracker ifPresent: [:tracker | tracker stopFor: self].
 	microphone stop.
 	speaker close.
 	ws := socket.
@@ -279,11 +285,13 @@ SRRealtimeAgent >> evaluateTool: arguments [
 
 {
 	#category : #events,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
 }
 SRRealtimeAgent >> handleMessage: aString [
 	| event |
 	event := STONJSON fromString: aString.
+	Smalltalk at: #SRRealtimeUsageTracker ifPresent: [:tracker |
+		(tracker existingFor: self) ifNotNil: [:each | each observe: event]].
 	(self class eventHandlers at: (event at: 'type') ifAbsent: [^ self])
 		ifNotNil: [:selector | self perform: selector with: event].
 ]
