@@ -89,9 +89,10 @@ SRDictationToolPreview >> becomeIdle: aStringOrNil [
 
 {
 	#category : #recording,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> cancelRecording [
+	self log: 'cancel' with: {'holdMs' -> (pressStart ifNotNil: [Time millisecondsSince: pressStart])}.
 	transcriber ifNotNil: [:each | each cancel].
 	transcriber := nil.
 	self becomeIdle: 'Cancelled.'.
@@ -99,15 +100,18 @@ SRDictationToolPreview >> cancelRecording [
 
 {
 	#category : #typing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> deleteLastWord [
 	"Only text this tool typed into the current focus: the field's own contents are not readable from here."
 	| focus count |
 	focus := self keyboardFocus.
 	(focus notNil and: [focus == focusTarget and: [typed notEmpty]])
-		ifFalse: [^ self becomeIdle: 'Nothing dictated to delete.'].
+		ifFalse: [
+			self log: 'delete-word' with: {'deleted' -> ''}.
+			^ self becomeIdle: 'Nothing dictated to delete.'].
 	count := self class deleteCountFor: typed.
+	self log: 'delete-word' with: {'deleted' -> (typed last: count)}.
 	count timesRepeat: [focus keyboardEvent: Character backspace].
 	typed := typed first: typed size - count.
 	self becomeIdle: 'Deleted the last word.'.
@@ -151,12 +155,22 @@ SRDictationToolPreview >> keyboardFocus [
 ]
 
 {
+	#category : #logging,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
+}
+SRDictationToolPreview >> log: aKind with: someAssociations [
+	Smalltalk at: #SRJsonLinesLog ifPresent: [:log |
+		log voiceEvents append: (someAssociations as: Dictionary) source: 'dictation-tool' kind: aKind].
+]
+
+{
 	#category : #typing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:53'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> pressEnter [
 	| focus |
 	focus := self keyboardFocus.
+	self log: 'enter' with: {'hasFocus' -> focus notNil}.
 	focus ifNil: [^ self becomeIdle: 'No keyboard focus.'].
 	(self terminalMorphOf: focus)
 		ifNil: [focus keyboardEvent: Character cr]
@@ -177,9 +191,10 @@ SRDictationToolPreview >> remove [
 
 {
 	#category : #typing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:41'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> send: aString to: aFocus [
+	self log: 'typed' with: {'text' -> aString. 'terminal' -> (self terminalMorphOf: aFocus) notNil}.
 	(self terminalMorphOf: aFocus) ifNotNil: [:terminal |
 		"Framed as a bracketed paste, like SWATermMorph>>paste, so @ or / do not open pickers."
 		terminal terminal startPaste.
@@ -192,7 +207,7 @@ SRDictationToolPreview >> send: aString to: aFocus [
 
 {
 	#category : #recording,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:42'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> startRecording [
 	pressStart := Time millisecondClockValue.
@@ -201,6 +216,7 @@ SRDictationToolPreview >> startRecording [
 	pendingError := nil.
 	message := nil.
 	self state: #recording.
+	self log: 'record-start' with: #().
 	transcriber := SRLiveTranscriber new
 		source: 'dictation-tool';
 		onPreview: [:text | previewText := text];
@@ -259,16 +275,19 @@ SRDictationToolPreview >> step: deltaTime [
 
 {
 	#category : #recording,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 16:42'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
 }
 SRDictationToolPreview >> stopRecording [
-	| current |
+	| current held |
 	current := transcriber.
-	(Time millisecondsSince: pressStart) < self class tapMilliseconds ifTrue: [
+	held := Time millisecondsSince: pressStart.
+	held < self class tapMilliseconds ifTrue: [
+		self log: 'tap' with: {'holdMs' -> held}.
 		current ifNotNil: [current cancel].
 		transcriber := nil.
 		self state: #idle.
 		^ self deleteLastWord].
+	self log: 'record-stop' with: {'holdMs' -> held}.
 	self state: #transcribing.
 	[current finish] forkAt: Processor userBackgroundPriority named: 'Dictation tool finish'.
 ]

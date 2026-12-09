@@ -2,17 +2,28 @@ Class {
 	#name : #SRRealtimeAgentTest,
 	#superclass : #TestCase,
 	#instVars : [
-		'agent'
+		'agent',
+		'logged'
 	],
 	#category : #'SqueakXRTools-Tests'
 }
 
 {
 	#category : #running,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:50'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgentTest >> setUp [
 	agent := SRRealtimeAgent new.
+	logged := OrderedCollection new.
+	SRJsonLinesLog voiceEvents sink: [:record | logged add: record].
+]
+
+{
+	#category : #running,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
+}
+SRRealtimeAgentTest >> tearDown [
+	SRJsonLinesLog voiceEvents sink: nil.
 ]
 
 {
@@ -22,6 +33,20 @@ SRRealtimeAgentTest >> setUp [
 SRRealtimeAgentTest >> testEvaluateTool [
 	self assert: '7' equals: (agent runTool: 'squeak_evaluate' arguments: '{"expression":"3 + 4"}').
 	self assert: ((agent runTool: 'squeak_evaluate' arguments: '{"expression":"1/0"}') beginsWith: 'Error: ZeroDivide').
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
+}
+SRRealtimeAgentTest >> testEventsAreLogged [
+	agent userTranscript: ({'transcript' -> ' hello '. 'item_id' -> 'item1'} as: Dictionary).
+	agent transcriptDone: ({'transcript' -> 'Hi.'. 'item_id' -> 'item2'} as: Dictionary).
+	agent toggleMute.
+	self assert: #('user-transcript' 'assistant-transcript' 'mute') equals: (logged collect: [:each | each at: 'kind']) asArray.
+	self assert: 'hello' equals: (logged first at: 'text').
+	self assert: (logged last at: 'muted').
+	self assert: (logged allSatisfy: [:each | (each at: 'source') = 'realtime-agent' and: [(each at: 'unixMs') isInteger]]).
 ]
 
 {

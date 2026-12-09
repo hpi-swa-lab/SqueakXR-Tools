@@ -1,8 +1,28 @@
 Class {
 	#name : #SRDictationToolTest,
 	#superclass : #TestCase,
+	#instVars : [
+		'logged'
+	],
 	#category : #'SqueakXRTools-Tests'
 }
+
+{
+	#category : #running,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
+}
+SRDictationToolTest >> setUp [
+	logged := OrderedCollection new.
+	SRJsonLinesLog voiceEvents sink: [:record | logged add: record].
+]
+
+{
+	#category : #running,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
+}
+SRDictationToolTest >> tearDown [
+	SRJsonLinesLog voiceEvents sink: nil.
+]
 
 {
 	#category : #tests,
@@ -38,6 +58,19 @@ SRDictationToolTest >> testDictationsAreJoinedWithOneSpace [
 	self assert: 'hello' equals: (SRDictationToolPreview textToAppend: 'hello' after: '').
 	self assert: ' world' equals: (SRDictationToolPreview textToAppend: 'world' after: 'hello').
 	self assert: 'world' equals: (SRDictationToolPreview textToAppend: 'world' after: 'hello ').
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:03'
+}
+SRDictationToolTest >> testGesturesAreLogged [
+	| preview |
+	preview := SRDictationToolPreview new.
+	preview cancelRecording.
+	preview deleteLastWord.
+	self assert: #('cancel' 'delete-word') equals: (logged collect: [:each | each at: 'kind']) asArray.
+	self assert: (logged allSatisfy: [:each | (each at: 'source') = 'dictation-tool']).
 ]
 
 {

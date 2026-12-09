@@ -255,7 +255,7 @@ SRRealtimeAgent >> describe: aClass [
 
 {
 	#category : #connecting,
-	#'squeak_changestamp' : 'jl-MCPServer 12/8/2026 10:49'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> disconnect [
 	| ws |
@@ -267,6 +267,7 @@ SRRealtimeAgent >> disconnect [
 	ws ifNotNil: [[ws close] on: Error do: [:error | ]].
 	responseActive := false.
 	state := #disconnected.
+	self log: 'disconnected' with: #().
 	self changed.
 ]
 
@@ -343,9 +344,10 @@ SRRealtimeAgent >> instructions: aString [
 
 {
 	#category : #sending,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> interrupt [
+	self log: 'interrupt' with: {'responseActive' -> responseActive}.
 	responseActive ifTrue: [self send: ({'type' -> 'response.cancel'} as: Dictionary)].
 	self truncateAudio.
 ]
@@ -376,6 +378,15 @@ SRRealtimeAgent >> lastReplyOf: aSessionId [
 		detect: [:message | (message at: 'type') = 'assistant' and: [(self textOf: message) notEmpty]]
 		ifNone: [^ '(no text)'].
 	^ self shorten: (self textOf: reply) to: 2000
+]
+
+{
+	#category : #logging,
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
+}
+SRRealtimeAgent >> log: aKind with: someAssociations [
+	Smalltalk at: #SRJsonLinesLog ifPresent: [:log |
+		log voiceEvents append: (someAssociations as: Dictionary) source: 'realtime-agent' kind: aKind].
 ]
 
 {
@@ -430,10 +441,11 @@ SRRealtimeAgent >> model: aString [
 
 {
 	#category : #transcript,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> note: aString [
 	self add: #note text: aString item: nil.
+	self log: 'note' with: {'text' -> aString}.
 	self changed.
 ]
 
@@ -487,15 +499,25 @@ SRRealtimeAgent >> runTool: aName arguments: aJsonString [
 
 {
 	#category : #tools,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:45'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> runToolCalls: calls [
 	"Below the world's priority, like an MCP evaluation."
 	state := #working.
 	self changed.
-	[calls do: [:call | | entry output |
+	[calls do: [:call | | entry started output |
+		self log: 'tool-call' with: {
+			'name' -> (call at: 'name').
+			'callId' -> (call at: 'call_id').
+			'arguments' -> (call at: 'arguments')}.
 		entry := self add: #tool text: (call at: 'name'), ' ', (self shorten: (call at: 'arguments') to: 160) item: nil.
+		started := Time millisecondClockValue.
 		output := self runTool: (call at: 'name') arguments: (call at: 'arguments').
+		self log: 'tool-result' with: {
+			'name' -> (call at: 'name').
+			'callId' -> (call at: 'call_id').
+			'output' -> output.
+			'ms' -> (Time millisecondsSince: started)}.
 		entry value: entry value, ' -> ', (self shorten: output to: 120).
 		self send: ({
 			'type' -> 'conversation.item.create'.
@@ -622,20 +644,26 @@ SRRealtimeAgent >> sourceTool: arguments [
 
 {
 	#category : #events,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> speechStarted: event [
 	state := #hearing.
+	self log: 'speech-started' with: {
+		'item' -> (event at: 'item_id' ifAbsent: [nil]).
+		'audioStartMs' -> (event at: 'audio_start_ms' ifAbsent: [nil])}.
 	self truncateAudio.
 	self changed.
 ]
 
 {
 	#category : #events,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> speechStopped: event [
 	state := #thinking.
+	self log: 'speech-stopped' with: {
+		'item' -> (event at: 'item_id' ifAbsent: [nil]).
+		'audioEndMs' -> (event at: 'audio_end_ms' ifAbsent: [nil])}.
 	self changed.
 ]
 
@@ -685,10 +713,11 @@ SRRealtimeAgent >> textOf: aMessage [
 
 {
 	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:45'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> toggleEchoGuard [
 	echoGuard := echoGuard not.
+	self log: 'echo-guard' with: {'on' -> echoGuard}.
 	self note: (echoGuard
 		ifTrue: ['Echo guard on: the microphone pauses while I speak.']
 		ifFalse: ['Echo guard off: you can interrupt by voice. Use headphones, or I hear myself.']).
@@ -696,10 +725,11 @@ SRRealtimeAgent >> toggleEchoGuard [
 
 {
 	#category : #accessing,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:45'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> toggleMute [
 	muted := muted not.
+	self log: 'mute' with: {'muted' -> muted}.
 	self changed.
 ]
 
@@ -769,10 +799,11 @@ SRRealtimeAgent >> transcriptDelta: event [
 
 {
 	#category : #events,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> transcriptDone: event [
 	self add: #assistant text: (event at: 'transcript') item: (event at: 'item_id').
+	self log: 'assistant-transcript' with: {'text' -> (event at: 'transcript'). 'item' -> (event at: 'item_id')}.
 ]
 
 {
@@ -805,10 +836,13 @@ SRRealtimeAgent >> userItemCommitted: event [
 
 {
 	#category : #events,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 13:44'
+	#'squeak_changestamp' : 'jl-MCPServer 12/9/2026 14:02'
 }
 SRRealtimeAgent >> userTranscript: event [
-	self add: #user text: (event at: 'transcript') withBlanksTrimmed item: (event at: 'item_id').
+	| text |
+	text := (event at: 'transcript') withBlanksTrimmed.
+	self add: #user text: text item: (event at: 'item_id').
+	self log: 'user-transcript' with: {'text' -> text. 'item' -> (event at: 'item_id')}.
 ]
 
 {
