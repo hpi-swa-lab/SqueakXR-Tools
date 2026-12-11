@@ -74,6 +74,23 @@ SWAPaneXRContainer class >> paneFrom: aWindow [
 ]
 
 {
+	#category : #defaults,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
+}
+SWAPaneXRContainer class >> standaloneSourceExtent [
+	^ 1000 @ 700
+]
+
+{
+	#category : #defaults,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:20'
+}
+SWAPaneXRContainer class >> standaloneSourceViewingDistance [
+	"A released panel turns to face the camera, so the viewer is straight in front of it, at about this distance."
+	^ 70cm
+]
+
+{
 	#category : #'xr menu',
 	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:57'
 }
@@ -132,12 +149,13 @@ SWAPaneXRContainer >> buttonBar [
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
 }
 SWAPaneXRContainer >> close [
-	"SWAPane>>delete uninstalls a live call tally."
+	"SWAPane>>delete uninstalls a live call tally. The XR code stands in the world on its own, so it goes explicitly."
 	Project current addDeferredUIMessage: [
 		self hideFlaps.
+		self xrCode ifNotNil: [:code | code remove].
 		pane ifNotNil: [
 			mainPanel removeMorph.
 			pane flapHost: nil; delete.
@@ -147,9 +165,11 @@ SWAPaneXRContainer >> close [
 
 {
 	#category : #flaps,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:25'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
 }
 SWAPaneXRContainer >> edgeOfFlap: aKey [
+	"With XR code shown, the source is a frame of its own."
+	(aKey == #source and: [self xrCode notNil]) ifTrue: [^ #free].
 	^ aKey caseOf: {
 		[#source] -> [#bottom].
 		[#data] -> [#top].
@@ -168,11 +188,14 @@ SWAPaneXRContainer >> faceViewerAt: aPoint [
 
 {
 	#category : #flaps,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
 }
 SWAPaneXRContainer >> fit: aMorph asFlap: aKey [
 	"Docked, a flap fills the pane's width or height through its layout; on its own it has no owner to fill."
-	(self edgeOfFlap: aKey) == #left
+	| edge |
+	edge := self edgeOfFlap: aKey.
+	edge == #free ifTrue: [^ aMorph extent: self class standaloneSourceExtent].
+	edge == #left
 		ifTrue: [
 			aMorph vResizing: #rigid.
 			aMorph height = pane height ifFalse: [aMorph height: pane height]]
@@ -200,14 +223,38 @@ SWAPaneXRContainer >> flapPanels [
 
 {
 	#category : #flaps,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:20'
 }
 SWAPaneXRContainer >> flapsFitPane [
-	^ flapPanels keys allSatisfy: [:key | | morph |
+	"A free flap keeps the size the user gave it."
+	^ flapPanels keys allSatisfy: [:key | | morph edge |
 		morph := (flapPanels at: key) morph.
-		morph isNil or: [(self edgeOfFlap: key) == #left
-			ifTrue: [morph height = pane height]
-			ifFalse: [morph width = pane width]]]
+		edge := self edgeOfFlap: key.
+		morph isNil or: [
+			edge == #free or: [
+				edge == #left
+					ifTrue: [morph height = pane height]
+					ifFalse: [morph width = pane width]]]]
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:20'
+}
+SWAPaneXRContainer >> foldStandaloneSource [
+	"Its outer panes turn toward the viewer as far as they lie beside them, like the sidebar of the XR OpenCode terminal."
+	| panel morph edges angle |
+	panel := flapPanels at: #source ifAbsent: [^ self].
+	(panel grabTarget == panel and: [(morph := panel morph) notNil]) ifFalse: [^ self].
+	edges := pane sourceFoldEdges.
+	angle := [:fromX :toX | | outside |
+		outside := ((fromX + toX / 2) - morph center x) abs / panel pixelsPerMeter.
+		(outside / self class standaloneSourceViewingDistance) arcTan radiansToDegrees min: 60].
+	panel
+		foldLeftAt: edges first
+		angle: (edges first ifNil: [0] ifNotNil: [:x | angle value: morph left value: x])
+		rightAt: edges second
+		angle: (edges second ifNil: [0] ifNotNil: [:x | angle value: x value: morph right]).
 ]
 
 {
@@ -373,8 +420,44 @@ SWAPaneXRContainer >> paneExtent [
 ]
 
 {
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
+}
+SWAPaneXRContainer >> placeStandaloneSource: aPanel [
+	"Once: standing at the XR code's front edge, leaning back a little, facing the way the XR code faces. Then it stays where the user puts it."
+	| code front height |
+	code := self xrCode.
+	front := code globalRotation rotateVector: 0 @ 0 @ 1.
+	height := aPanel morph height / aPanel pixelsPerMeter.
+	aPanel
+		globalRotation: code globalRotation * (Quaternion angle: 180 axis: Vector3 up) * (Quaternion angle: -15 axis: Vector3 right);
+		globalTranslation: (code globalTransform localPointToGlobal: 0 @ 0 @ (code depth / 2)) + (front * 10cm) + (0 @ (height / 2 + 2cm) @ 0).
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
+}
+SWAPaneXRContainer >> placeXRCode: anXRCode [
+	"Once, when it opens: level, below the pane and in front of it. From then on it stays where the user puts it."
+	| facing front position rotation |
+	facing := self globalTransform globalDirToLocal: mainPanel forward.
+	front := facing x @ 0 @ facing z.
+	front length < 0.01
+		ifTrue: [front := 0 @ 0 @ 1]
+		ifFalse: [front := front normalized].
+	position := mainPanel localPosition - (0 @ (self paneExtent y / 2 + 10cm) @ 0) + (front * (anXRCode depth * anXRCode sizeFactor / 2 + 10cm)).
+	rotation := Quaternion angle: (front x arcTan: front z) radiansToDegrees axis: Vector3 up.
+	anXRCode parent == self
+		ifTrue: [anXRCode localRotation: rotation; localPosition: position]
+		ifFalse: [anXRCode
+			globalRotation: self globalRotation * rotation;
+			globalTranslation: (self globalTransform localPointToGlobal: position)].
+]
+
+{
 	#category : #layout,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
 }
 SWAPaneXRContainer >> position: aPanel extent: aPoint onEdge: anEdge [
 	"Hinged at the main pane's edge, turned toward the viewer as far as it lies beside or above them."
@@ -412,35 +495,53 @@ SWAPaneXRContainer >> positionButtonBar [
 
 {
 	#category : #layout,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:25'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
 }
 SWAPaneXRContainer >> positionFlaps [
-	"The header sits above the Data flap, as on the desktop."
+	"The header sits above the Data flap, as on the desktop. A free flap stays where the user put it."
 	flapPanels keysAndValuesDo: [:key :panel |
-		panel morph ifNotNil: [:morph |
-			(key == #header and: [self hasFlap: #data])
-				ifTrue: [self stack: panel above: (flapPanels at: #data)]
-				ifFalse: [self position: panel extent: morph extent / panel pixelsPerMeter onEdge: (self edgeOfFlap: key)]]].
+		panel morph ifNotNil: [:morph | | edge |
+			edge := self edgeOfFlap: key.
+			edge == #free ifFalse: [
+				(key == #header and: [self hasFlap: #data])
+					ifTrue: [self stack: panel above: (flapPanels at: #data)]
+					ifFalse: [self position: panel extent: morph extent / panel pixelsPerMeter onEdge: edge]]]].
 ]
 
 {
 	#category : #flaps,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:38'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
 }
 SWAPaneXRContainer >> showFlap: aKey morph: aMorph [
 	"Laid out first: the panel takes its plane from the extent, and a shrink-wrapped flap still has the default one."
-	| panel |
+	| panel free |
 	self hideFlap: aKey.
 	self fit: aMorph asFlap: aKey.
 	aMorph fullBounds.
+	free := (self edgeOfFlap: aKey) == #free.
 	panel := SRMorphPanel new
-		grabTarget: self;
 		morph: aMorph;
 		yourself.
+	free ifFalse: [panel grabTarget: self].
 	flapPanels at: aKey put: panel.
-	self addChild: panel.
+	free
+		ifTrue: [self xrCodeHost addChild: panel]
+		ifFalse: [self addChild: panel].
 	self mount: aMorph.
-	self positionFlaps.
+	free
+		ifTrue: [self placeStandaloneSource: panel]
+		ifFalse: [self positionFlaps].
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 16:32'
+}
+SWAPaneXRContainer >> showMainPanel: aBoolean [
+	"visible: hides an object but not its children, so the plane, mesh and resizers that draw the panel go one by one. A resizer's handle shows only under the ray and keeps its own visibility."
+	mainPanel allDo: [:each |
+		(each parent isKindOf: SRResizer) ifFalse: [each visible: aBoolean].
+		each ignoreCollision: aBoolean not].
 ]
 
 {
@@ -457,13 +558,17 @@ SWAPaneXRContainer >> stack: aPanel above: aLowerPanel [
 
 {
 	#category : #updating,
-	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 16:32'
 }
 SWAPaneXRContainer >> step: deltaTime [
 	super step: deltaTime.
 	pane ifNil: [^ self].
+	self updateXRCode.
+	self updateMainPanel.
+	self updateSourcePlacement.
 	self flapsFitPane ifFalse: [self paneDo: [:each | self fitFlaps]].
 	self positionFlaps.
+	self foldStandaloneSource.
 	self positionButtonBar.
 ]
 
@@ -513,6 +618,41 @@ SWAPaneXRContainer >> turnFor: aCenter along: anAxisIndex side: aSide [
 ]
 
 {
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 16:32'
+}
+SWAPaneXRContainer >> updateMainPanel [
+	self wantsMainPanel = mainPanel visible ifFalse: [self showMainPanel: self wantsMainPanel].
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:11'
+}
+SWAPaneXRContainer >> updateSourcePlacement [
+	"Docked under the pane, or a frame of its own beside XR code: re-shown when the view switches between them."
+	| panel |
+	panel := flapPanels at: #source ifAbsent: [^ self].
+	panel morph ifNil: [^ self].
+	(panel grabTarget == self) == ((self edgeOfFlap: #source) == #free)
+		ifTrue: [self showFlap: #source morph: panel morph].
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
+}
+SWAPaneXRContainer >> updateXRCode [
+	| shown |
+	shown := pane notNil and: [pane codeViewKey == #xrCode].
+	self xrCode ifNotNil: [:code |
+		shown ifFalse: [code remove].
+		^ self].
+	shown ifFalse: [^ self].
+	self placeXRCode: (self xrCodeHost addChild: ((SWAXRCode on: pane view) edge: self paneExtent x; build; yourself)).
+]
+
+{
 	#category : #viewer,
 	#'squeak_changestamp' : 'jl-MCPServer 12/4/2026 16:55'
 }
@@ -529,4 +669,44 @@ SWAPaneXRContainer >> viewerPoint [
 }
 SWAPaneXRContainer >> wantsGrab [
 	^ true
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 16:32'
+}
+SWAPaneXRContainer >> wantsMainPanel [
+	pane ifNil: [^ true].
+	^ pane codeViewKey ~~ #xrCode or: [pane view showsFloorPlan]
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
+}
+SWAPaneXRContainer >> xrCode [
+	| codeView |
+	codeView := self xrCodeView ifNil: [^ nil].
+	^ self xrCodeHost children
+		detect: [:each | (each isKindOf: SWAXRCode) and: [each view == codeView]]
+		ifNone: [nil]
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
+}
+SWAPaneXRContainer >> xrCodeHost [
+	"The world once there is one: the XR code is a frame of its own, grabbed and placed apart from the pane."
+	^ self world ifNil: [self]
+]
+
+{
+	#category : #'xr code',
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:02'
+}
+SWAPaneXRContainer >> xrCodeView [
+	pane ifNil: [^ nil].
+	pane codeViewKey == #xrCode ifTrue: [^ pane view].
+	^ pane structureViews at: #xrCode ifAbsent: [nil]
 ]

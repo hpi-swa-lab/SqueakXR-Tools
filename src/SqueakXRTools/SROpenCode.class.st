@@ -299,6 +299,21 @@ SROpenCode >> launchOpenCodeIn: aDirectory session: aSessionId [
 ]
 
 {
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCode >> linkAt: aCell in: aLinksDictionary [
+	"aCell is 0-based col@row, as are the regions; a link wrapped across rows has one region per row."
+	(aLinksDictionary at: 'links' ifAbsent: [#()]) do: [:link |
+		(link at: 'regions' ifAbsent: [#()]) do: [:region | | x |
+			x := region at: 'x'.
+			((region at: 'row') = aCell y and: [aCell x between: x and: x + (region at: 'w') - 1]) ifTrue: [
+				^ (self referenceForLinkTarget: (link at: 'url' ifAbsent: [''])) ifNotNil: [:reference |
+					reference from: x + 1 to: x + (region at: 'w')]]]].
+	^ nil
+]
+
+{
 	#category : #private,
 	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 14:51'
 }
@@ -344,12 +359,13 @@ SROpenCode >> newButtonBar [
 
 {
 	#category : #initialization,
-	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
 }
 SROpenCode >> newTerminalMorph [
 	^ SWATermMorph new
 		activatesCodeReferences: true;
 		codeReferenceHandler: [:reference | self openCodeReference: reference];
+		codeReferenceFinder: [:morph :cell | self renderedLinkIn: morph at: cell];
 		yourself
 ]
 
@@ -427,11 +443,13 @@ SROpenCode >> openCodeMap [
 
 {
 	#category : #actions,
-	#'squeak_changestamp' : 'jl-MCPServer 12/7/2026 11:36'
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:52'
 }
 SROpenCode >> openCodeReference: aCodeReference [
 	"With the code map open, a click in the terminal selects there instead of opening a browser. Files are looked for in the session's directory."
-	aCodeReference kind == #file ifTrue: [^ aCodeReference browseFileIn: self workingDirectory].
+	aCodeReference kind == #file ifTrue: [
+		self showStatus: 'Looking for ', aCodeReference text.
+		^ aCodeReference browseFileIn: self workingDirectory reporting: [:message | self showStatus: message]].
 	(self codeMap ifNotNil: [:map | map select: aCodeReference]) == true
 		ifTrue: [^ self].
 	aCodeReference browse.
@@ -481,6 +499,19 @@ SROpenCode >> positionSessionList [
 ]
 
 {
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:52'
+}
+SROpenCode >> positionStatusBar: aBar [
+	| halfWidth halfHeight |
+	(panel isNil or: [panel morph isNil]) ifTrue: [^ self].
+	halfWidth := panel morph width / panel pixelsPerMeter / 2.
+	halfHeight := panel morph height / panel pixelsPerMeter / 2.
+	aBar localPosition: panel localPosition
+		+ ((aBar slabWidth / 2 - halfWidth) @ (halfHeight + buttonBar slabHeight + (aBar slabHeight / 2) + 2cm) @ 0).
+]
+
+{
 	#category : #actions,
 	#'squeak_changestamp' : 'jl-MCPServer 11/30/2026 11:46'
 }
@@ -491,6 +522,21 @@ SROpenCode >> quit [
 ]
 
 {
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCode >> referenceForLinkTarget: aString [
+	"Web links stay with the TUI, which opens them in the browser."
+	| path |
+	path := aString unescapePercents.
+	(path beginsWith: 'file://') ifTrue: [
+		path := path allButFirst: 7.
+		((path beginsWith: '/') and: [path size > 2 and: [(path at: 3) = $:]]) ifTrue: [path := path allButFirst]].
+	((path includesSubstring: '://') or: [(path beginsWith: 'mailto:') or: [path isEmpty]]) ifTrue: [^ nil].
+	^ SWATermCodeReference new setKind: #file className: nil isMeta: false selector: nil text: path
+]
+
+{
 	#category : #updating,
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 11:44'
 }
@@ -498,6 +544,21 @@ SROpenCode >> removeClosedSidePanels [
 	"SRPasteUpMorph>>removedMorph: only removes panels that are children of the world, so a closed window leaves its empty panel here."
 	(self children select: [:each | each isMorphPanel and: [each ~~ panel and: [each morph isNil]]])
 		do: [:each | each remove].
+]
+
+{
+	#category : #actions,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCode >> renderedLinkIn: aTermMorph at: aCell [
+	"Regions describe the live screen, not scrollback, and only for the size the TUI drew."
+	| links |
+	aTermMorph isScrolledBack ifTrue: [^ nil].
+	links := OpenCodeService terminalLinks: terminalId.
+	links ifNil: [^ nil].
+	((links at: 'cols' ifAbsent: [nil]) = aTermMorph terminal cols
+		and: [(links at: 'rows' ifAbsent: [nil]) = aTermMorph terminal rows]) ifFalse: [^ nil].
+	^ self linkAt: aCell in: links
 ]
 
 {
@@ -550,6 +611,24 @@ SROpenCode >> resumeDirectoryFrom: aTerminalState [
 }
 SROpenCode >> sessionList [
 	^ sessionList
+]
+
+{
+	#category : #updating,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:52'
+}
+SROpenCode >> showStatus: aString [
+	"Stays until the next status replaces it or a click dismisses it. Changes the scene between frames, as clicks and searches report from other processes."
+	self world ifNil: [^ self].
+	self world addDeferredFrameMessage: [| bar |
+		(self children select: [:each | each name = 'link-status']) do: [:each | each remove].
+		bar := SRButtonBar new
+			name: 'link-status';
+			grabTarget: self;
+			yourself.
+		bar addButton: aString action: [bar remove].
+		self addChild: bar.
+		self positionStatusBar: bar]
 ]
 
 {

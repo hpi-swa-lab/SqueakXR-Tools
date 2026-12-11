@@ -362,6 +362,32 @@ SROpenCodeTest >> testQuitClosesTheTerminalAndRemovesTheApp [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCodeTest >> testRenderedLinkSpansWrappedRows [
+	| links |
+	links := STONJSON fromString: '{"links":[{"id":7,"url":"notes/a-long-name.md","regions":[{"row":3,"x":10,"w":6},{"row":4,"x":10,"w":8}]}]}'.
+	self assert: 'notes/a-long-name.md' equals: (openCodePanel linkAt: 12 @ 3 in: links) text.
+	self assert: 'notes/a-long-name.md' equals: (openCodePanel linkAt: 17 @ 4 in: links) text.
+	self assert: 11 equals: (openCodePanel linkAt: 17 @ 4 in: links) first.
+	self assert: nil equals: (openCodePanel linkAt: 16 @ 3 in: links).
+	self assert: nil equals: (openCodePanel linkAt: 12 @ 5 in: links).
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCodeTest >> testRenderedLinkTargets [
+	self assert: #file equals: (openCodePanel referenceForLinkTarget: 'notes/index.md') kind.
+	self assert: 'C:/x/a b.md' equals: (openCodePanel referenceForLinkTarget: 'file:///C:/x/a%20b.md') text.
+	self assert: '/home/x.md' equals: (openCodePanel referenceForLinkTarget: 'file:///home/x.md') text.
+	self assert: nil equals: (openCodePanel referenceForLinkTarget: 'https://opencode.ai').
+	self assert: nil equals: (openCodePanel referenceForLinkTarget: 'mailto:a@b.c').
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'MCPServer (leo) 11/16/2026 15:10'
 }
 SROpenCodeTest >> testResizeHandlesKeepTheirOwnGrabTargets [
@@ -440,6 +466,15 @@ SROpenCodeTest >> testSidesTurnAlikeAndAtMostSixtyDegrees [
 
 {
 	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:52'
+}
+SROpenCodeTest >> testStatusWithoutAWorldIsIgnored [
+	openCodePanel showStatus: 'Opened notes.md'.
+	self assert: (openCodePanel children noneSatisfy: [:each | each name = 'link-status']).
+]
+
+{
+	#category : #tests,
 	#'squeak_changestamp' : 'jl-MCPServer 12/3/2026 16:25'
 }
 SROpenCodeTest >> testTerminalActivatesCodeReferences [
@@ -448,6 +483,17 @@ SROpenCodeTest >> testTerminalActivatesCodeReferences [
 	[self assert: terminal activatesCodeReferences.
 	self assert: (terminal valueOfProperty: #codeReferenceHover) notNil.
 	self assert: (terminal valueOfProperty: #codeReferenceHandler) notNil]
+		ensure: [terminal delete].
+]
+
+{
+	#category : #tests,
+	#'squeak_changestamp' : 'jl-MCPServer 12/11/2026 15:04'
+}
+SROpenCodeTest >> testTerminalAsksForRenderedLinks [
+	| terminal |
+	terminal := openCodePanel newTerminalMorph.
+	[self assert: (terminal valueOfProperty: #codeReferenceFinder) notNil]
 		ensure: [terminal delete].
 ]
 
